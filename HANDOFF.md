@@ -1,0 +1,62 @@
+# HANDOFF — Cross-Account Session Log
+
+This log coordinates work between **Account 1 (`RC`)** and **Account 2 (`DR`)** on `realrohitchauhan/pdf-ua-xray`.
+
+## Protocol
+
+1. Before starting a ticket, read the latest entry here, `BOARD.md`, and open PRs (`gh pr list --state open`).
+2. Never start work directly on `main`; create `<agent>/<ticket>-<slug>`.
+3. Append a new entry at the bottom (or top — keep chronological order below) when opening a PR or handing off.
+4. Always record the exact command output of `npm run verify`.
+
+---
+
+## Session Entry Template
+
+```markdown
+### YYYY-MM-DD — `<Ticket ID>` (`<RC | DR>`) — `<Short Title>`
+- **Branch / PR**: `<branch>` -> PR `#<number>` (`<status>`)
+- **Summary**:
+  - Bullet list of concrete changes made.
+- **Files Changed**:
+  - `path/to/file` — short reason.
+- **Verification**:
+  - `npm run verify` -> pass/fail (`typecheck`, `lint`, `test` X/X, `build`).
+- **Known Gaps / Notes for Next Agent**:
+  - Specific follow-ups or assumptions.
+- **Recommended Next Ticket**: `<Ticket ID>`
+```
+
+---
+
+## Session Log
+
+### 2026-12-27 — `T0` (`DR`) — Repo Bootstrap, Tooling, CI & Coordination Docs
+- **Branch / PR**: `dr/t0-bootstrap` -> PR pending creation to `main`
+- **Baseline Observed on `main` (`e50ac37`)**:
+  - `main` already contained a working MVP workbench (`src/App.tsx`, `src/core/*`, `src/ui/*`, `src/components/ui/*`, `tests/core/auditor.test.ts` with 5 passing tests).
+  - Tooling gaps on `main`: no ESLint config/dependencies (`lint` was `tsc --noEmit` on an empty root `tsconfig.json`), no `typecheck` or `verify` script, no `.github/workflows/ci.yml`, and no coordination docs (`SPEC.md`, `AGENTS.md`, `BOARD.md`, `HANDOFF.md`).
+  - Per user direction, `T0` kept the existing MVP code intact, deferred the `#1D4ED8` -> `#0F766E` accent migration to Ticket `U1`, and recorded MVP baseline vs remaining scope in `BOARD.md`.
+- **Summary**:
+  - Configured ESLint 9 flat config (`eslint.config.js`) with `@eslint/js`, `typescript-eslint`, `eslint-plugin-react-hooks`, and `eslint-plugin-react-refresh`.
+  - Fixed a 1-line dead assignment (`headingFailed = true`) flagged by ESLint `no-useless-assignment` in `src/core/auditor.ts`.
+  - Added `tsconfig.test.json` referenced from `tsconfig.json` so `tsc -b` typechecks `src/`, config files, and `tests/`.
+  - Updated `package.json` with `typecheck`, `lint`, `test`, `build`, and `verify` (`npm run typecheck && npm run lint && npm test && npm run build`).
+  - Added `.github/workflows/ci.yml` running `npm run verify` on PRs and pushes to `main`.
+  - Authored `SPEC.md`, `AGENTS.md`, `BOARD.md`, and `HANDOFF.md`.
+  - Added baseline unit test `tests/core/types.test.ts` covering `formatRuleMessage()` in `src/core/types.ts`.
+- **Files Changed**:
+  - `package.json`, `package-lock.json` — ESLint devDependencies + `typecheck`/`lint`/`verify` scripts.
+  - `eslint.config.js` — ESLint flat config (with `react-hooks/set-state-in-effect` temporarily `off` pending Ticket `U2` refactor in `InspectorPanel.tsx`).
+  - `tsconfig.json`, `tsconfig.test.json` — include `tests/` in `tsc -b`.
+  - `.github/workflows/ci.yml` — CI pipeline executing `npm run verify`.
+  - `src/core/auditor.ts` — scoped `headingFailed` cleanly inside non-empty headings branch.
+  - `tests/core/types.test.ts` — baseline unit test for `src/core/types.ts`.
+  - `SPEC.md`, `AGENTS.md`, `BOARD.md`, `HANDOFF.md` — repo coordination docs.
+- **Verification**:
+  - `npm run verify` -> PASS (`tsc -b`, `eslint .`, `vitest run`: 2 files / 6 tests passed, `vite build`).
+- **Known Gaps / Notes for Next Agent**:
+  - `eslint.config.js` disables `react-hooks/set-state-in-effect` solely because `src/ui/InspectorPanel.tsx` uses `useEffect` to sync form fields on `report` change; Ticket `U2` should refactor that state and re-enable the rule.
+  - UI still uses `#1D4ED8` cobalt from the MVP commit; Ticket `U1` aligns tokens to `#0F766E`.
+  - Core engine still lacks encrypted/scanned/malformed PDF pre-classification (`C1`), MCID/reading-order mapping (`C2`), and font/`/ToUnicode` checks (`C3`).
+- **Recommended Next Ticket**: `C1` (Core edge-case classifier) and/or `U1` (Teal `#0F766E` accent alignment — independent files, safe to run in parallel across accounts).

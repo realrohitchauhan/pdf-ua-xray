@@ -695,9 +695,7 @@ export async function auditPdfBytes(
   const headingNodes = flatNodes.filter(
     (n) => !n.isArtifact && /^H[1-6]$/.test(n.type),
   );
-  let headingFailed = false;
   if (headingNodes.length === 0 && hasStructTreeRoot) {
-    headingFailed = true;
     pushIssue(issues, {
       id: "rule-heading-none",
       ruleId: "PDFUA-HEAD-001",
@@ -710,6 +708,7 @@ export async function auditPdfBytes(
       fix: "Tag document title and section titles with sequential H1-H6 structure elements",
     });
   } else if (headingNodes.length > 0) {
+    let headingFailed = false;
     const firstLevel = Number(headingNodes[0].type.slice(1));
     if (firstLevel !== 1) {
       headingFailed = true;
