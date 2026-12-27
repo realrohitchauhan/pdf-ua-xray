@@ -8,6 +8,7 @@ import {
   PDFRef,
   PDFString,
 } from "pdf-lib";
+import { precheckPdfBytes } from "./classifier";
 import type { QuickFixPayload } from "./types";
 
 function escapeXml(value: string): string {
@@ -144,10 +145,23 @@ export async function applyQuickFix(
   sourceBytes: Uint8Array,
   payload: QuickFixPayload,
 ): Promise<Uint8Array> {
+  const precheck = precheckPdfBytes(sourceBytes);
+  if (!precheck.ok) {
+    throw new Error(
+      `Quick-Fix cannot patch malformed PDF (${precheck.reason ?? "invalid %PDF- header"}).`,
+    );
+  }
+
   const pdfDoc = await PDFDocument.load(sourceBytes, {
     ignoreEncryption: true,
     updateMetadata: false,
   });
+
+  if (pdfDoc.isEncrypted || Boolean(pdfDoc.context.trailerInfo.Encrypt)) {
+    throw new Error(
+      "Quick-Fix is disabled for encrypted or password-protected PDFs (PDFUA-SEC-001).",
+    );
+  }
 
   const existingTitle = pdfDoc.getTitle()?.trim() ?? "";
   const nextTitle = payload.title !== undefined ? payload.title.trim() : existingTitle;

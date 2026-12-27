@@ -60,3 +60,26 @@ This log coordinates work between **Account 1 (`RC`)** and **Account 2 (`DR`)** 
   - UI still uses `#1D4ED8` cobalt from the MVP commit; Ticket `U1` aligns tokens to `#0F766E`.
   - Core engine still lacks encrypted/scanned/malformed PDF pre-classification (`C1`), MCID/reading-order mapping (`C2`), and font/`/ToUnicode` checks (`C3`).
 - **Recommended Next Ticket**: `C1` (Core edge-case classifier) and/or `U1` (Teal `#0F766E` accent alignment — independent files, safe to run in parallel across accounts).
+
+### 2026-12-27 — `C1` (`DR`) — Encrypted, Scanned & Malformed PDF Edge-Case Classifier
+- **Branch / PR**: `dr/c1-pdf-inspector` -> PR pending creation to `main`
+- **Summary**:
+  - Added pre-audit structural classifier (`src/core/classifier.ts`) with `precheckPdfBytes`, `classifyLoadedPdf`, and `classifyPdfBytes`.
+  - Malformed/corrupt/non-PDF inputs (empty, missing `%PDF-`, broken xref/catalog/page tree) now return a structured `AuditReport` with `PDFUA-PARSE-001` instead of throwing uncaught exceptions.
+  - Encrypted/password-protected PDFs (`/Encrypt` dictionary, `P` flag bit 10 accessibility extraction check) return `PDFUA-SEC-001` with `quickFixSupported: false`, and `applyQuickFix()` in `src/core/fixer.ts` explicitly rejects malformed or encrypted PDFs.
+  - Scanned/image-only PDFs (raster `/Image` XObjects with zero extractable text operators across pages) emit `PDFUA-SCAN-001` with OCR remediation guidance and `quickFixSupported: false`.
+  - Extended `src/core/types.ts` with `"security"` in `AuditCategory`, `PdfEdgeCaseKind`, `PdfPreflightClassification`, optional `classification` on `AuditReport`, and optional `isEncrypted` / `isScannedImageOnly` / `isMalformed` / `quickFixSupported` flags on `PdfMetadataSummary` (backward-compatible with existing UI).
+  - Added 5 unit tests with synthetic PDF fixtures in `tests/core/classifier.test.ts`.
+- **Files Changed**:
+  - `src/core/types.ts` — added `PdfEdgeCaseKind`, `PdfPreflightClassification`, `"security"` category, and optional edge-case flags.
+  - `src/core/classifier.ts` — client-side pre-audit classifier for malformed, encrypted, and scanned PDFs.
+  - `src/core/auditor.ts` — integrated `precheckPdfBytes`, `hasRawEncryptMarker`, and `classifyLoadedPdf` into `auditPdfBytes`.
+  - `src/core/fixer.ts` — blocked `applyQuickFix` on malformed or encrypted PDFs.
+  - `tests/core/classifier.test.ts` — synthetic fixtures & assertions for `PDFUA-PARSE-001`, `PDFUA-SEC-001`, `PDFUA-SCAN-001`, untagged text, and compliant PDFs.
+  - `BOARD.md`, `HANDOFF.md` — updated ticket status and session handoff log.
+- **Verification**:
+  - `npm run verify` -> PASS (`tsc -b`, `eslint .`, `vitest run`: 3 files / 11 tests passed, `vite build`).
+- **Known Gaps / Notes for Next Agent**:
+  - `U3` can now consume `report.classification` and `report.metadata.quickFixSupported` to render edge-case diagnostic banners and disable Quick-Fix in the UI once `C3` is also complete.
+- **Recommended Next Ticket**: `C2` (MCID/Page reading order mapping, `/Tabs /S`, list & table scope checks) or `U1` (Teal `#0F766E` accent alignment).
+

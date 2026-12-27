@@ -15,14 +15,14 @@ The tickets below reconcile `T0` tooling/docs on top of `main` and break down th
 
 | ID | Title | Owner | Status | Branch / PR |
 | :--- | :--- | :--- | :--- | :--- |
-| **`T0`** | Repo Bootstrap, ESLint/Verify, CI & Coordination Docs | `DR` | In Review | `dr/t0-bootstrap` |
-| **`C1`** | Encrypted, Scanned & Malformed PDF Edge-Case Classifier | Unassigned | Ready | — |
+| **`T0`** | Repo Bootstrap, ESLint/Verify, CI & Coordination Docs | `DR` | Done | `dr/t0-bootstrap` (PR #1) |
+| **`C1`** | [x] Encrypted, Scanned & Malformed PDF Edge-Case Classifier | `DR` | In Review | `dr/c1-pdf-inspector` |
 | **`C2`** | MCID/Page Reading Order Mapping, `/Tabs /S`, List & Table Scope Checks | Unassigned | Ready | — |
 | **`C3`** | Font Embedding, `/ToUnicode` CMap Audit & Contrast Hardening | Unassigned | Ready | — |
 | **`C4`** | Browser RAM Boundaries (`150 MB` Guard), Buffer Reuse & Web Worker | Unassigned | Ready | — |
 | **`U1`** | Industrial Teal (`#0F766E`) Accent Alignment & Report Styling | Unassigned | Ready | — |
 | **`U2`** | `InspectorPanel` State Refactor & Synced 3-Pane Highlighting | Unassigned | Ready | — |
-| **`U3`** | Edge-Case Diagnostics UI & Font/Unicode Inspector Views | Unassigned | Blocked by `C1`, `C3` | — |
+| **`U3`** | Edge-Case Diagnostics UI & Font/Unicode Inspector Views | Unassigned | Blocked by `C3` | — |
 | **`U4`** | Workbench Keyboard Navigation, Tree `aria-expanded` & A11y Polish | Unassigned | Ready | — |
 | **`Q1`** | Adversarial PDF Fixture Matrix & Browser UI Verification | Unassigned | Blocked by `C1`–`C4`, `U1`–`U4` | — |
 | **`Q2`** | Final `README.md` & Release Readiness Pass | Unassigned | Blocked by `Q1` | — |
@@ -31,13 +31,13 @@ The tickets below reconcile `T0` tooling/docs on top of `main` and break down th
 
 ## Detailed Ticket Definitions
 
-### `T0` — Repo Bootstrap, ESLint/Verify, CI & Coordination Docs (`DR` — In Review)
+### `T0` — Repo Bootstrap, ESLint/Verify, CI & Coordination Docs (`DR` — Done)
 - Add ESLint v9 flat config (`eslint.config.js`), `tsconfig.test.json`, `typecheck` + `lint` + `verify` (`typecheck && lint && test && build`) in `package.json`.
 - Add `.github/workflows/ci.yml` running `npm run verify` on PRs and pushes to `main`.
 - Create `SPEC.md`, `AGENTS.md`, `BOARD.md`, and `HANDOFF.md`.
 - Preserve existing MVP code cleanly (`#0F766E` alignment deferred to `U1`) and verify baseline core unit tests (`tests/core/types.test.ts` + `tests/core/auditor.test.ts`).
 
-### `C1` — Encrypted, Scanned & Malformed PDF Edge-Case Classifier
+### `C1` — [x] Encrypted, Scanned & Malformed PDF Edge-Case Classifier (`DR` — In Review)
 - Add pre-audit structural classifier in `src/core/` before running `auditPdfBytes`:
   - Malformed/corrupt/non-PDF bytes (`PDFUA-PARSE-001`) -> structured non-crashing `AuditReport`.
   - Encrypted/password-protected PDFs (`/Encrypt` dictionary, restricted accessibility extraction bits -> `PDFUA-SEC-001`), disabling incompatible Quick-Fix writes.

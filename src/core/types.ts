@@ -10,7 +10,22 @@ export type AuditCategory =
   | "headings"
   | "alt-text"
   | "tables"
-  | "contrast";
+  | "contrast"
+  | "security";
+
+export type PdfEdgeCaseKind = "valid" | "malformed" | "encrypted" | "scanned";
+
+export interface PdfPreflightClassification {
+  kind: PdfEdgeCaseKind;
+  hasPdfHeader: boolean;
+  isEncrypted: boolean;
+  accessibilityExtractionAllowed: boolean | null;
+  isScannedImageOnly: boolean;
+  hasExtractableText: boolean;
+  imageXObjectCount: number;
+  quickFixSupported: boolean;
+  reason?: string;
+}
 
 /** Normalized [0..1] rectangle relative to top-left of the rendered PDF page. */
 export interface NormalizedBox {
@@ -103,6 +118,10 @@ export interface PdfMetadataSummary {
   pdfuaidConformance: string | null;
   xmpTitle: string | null;
   producer: string | null;
+  isEncrypted?: boolean;
+  isScannedImageOnly?: boolean;
+  isMalformed?: boolean;
+  quickFixSupported?: boolean;
 }
 
 export interface AuditSummary {
@@ -131,6 +150,7 @@ export interface AuditReport {
   screenReaderFlow: ScreenReaderItem[];
   missingAltFigures: MissingAltFigure[];
   pageSizes: Array<{ page: number; widthPt: number; heightPt: number }>;
+  classification?: PdfPreflightClassification;
 }
 
 export interface QuickFixPayload {
