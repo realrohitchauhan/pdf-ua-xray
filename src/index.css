@@ -16,8 +16,8 @@
   --color-surface-subtle: #F8FAFC;
   --color-ink: #0F172A;
   --color-slate-brand: #334155;
-  --color-accent-cobalt: #1D4ED8;
-  --color-accent-cobalt-hover: #1E40AF;
+  --color-accent-teal: #0F766E;
+  --color-accent-teal-hover: #115E59;
   --color-border-hairline: #CBD5E1;
   --color-border-soft: #E2E8F0;
 
@@ -32,7 +32,7 @@
   --muted: #F1F5F9;
   --muted-foreground: #475569;
   --border: #CBD5E1;
-  --accent: #1D4ED8;
+  --accent: #0F766E;
   --accent-foreground: #FFFFFF;
 }
 

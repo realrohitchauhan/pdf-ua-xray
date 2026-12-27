@@ -51,6 +51,7 @@ export function InspectorPanel({
   isPatched,
 }: InspectorPanelProps) {
   const [filter, setFilter] = useState<"all" | AuditSeverity>("all");
+  const [searchQuery, setSearchQuery] = useState("");
 
   // Quick-Fix form state synced whenever a new report loads
   const [docTitle, setDocTitle] = useState("");
@@ -103,10 +104,18 @@ export function InspectorPanel({
     return () => window.clearInterval(timer);
   }, [srPlaying, report]);
 
+  const normalizedQuery = searchQuery.trim().toLowerCase();
   const filteredIssues =
-    report?.issues.filter((issue) =>
-      filter === "all" ? true : issue.severity === filter,
-    ) ?? [];
+    report?.issues.filter((issue) => {
+      if (filter !== "all" && issue.severity !== filter) return false;
+      if (!normalizedQuery) return true;
+      return (
+        issue.ruleId.toLowerCase().includes(normalizedQuery) ||
+        issue.message.toLowerCase().includes(normalizedQuery) ||
+        issue.clause.toLowerCase().includes(normalizedQuery) ||
+        issue.standard.toLowerCase().includes(normalizedQuery)
+      );
+    }) ?? [];
 
   const handleSubmitQuickFix = async () => {
     const mappedAlts: Record<string, string> = {};
@@ -204,40 +213,58 @@ export function InspectorPanel({
 
         {/* TAB 1: Audit Issues */}
         <TabsContent value="issues" className="p-3 space-y-2.5">
-          <div className="flex items-center gap-1">
-            {(["all", "fail", "warn", "pass"] as const).map((key) => {
-              const label =
-                key === "all"
-                  ? strings.filterAll
-                  : key === "fail"
-                    ? strings.filterFail
-                    : key === "warn"
-                      ? strings.filterWarn
-                      : strings.filterPass;
-              const count =
-                key === "all"
-                  ? report?.issues.length ?? 0
-                  : key === "fail"
-                    ? report?.summary.fail ?? 0
-                    : key === "warn"
-                      ? report?.summary.warn ?? 0
-                      : report?.summary.pass ?? 0;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setFilter(key)}
-                  className={cn(
-                    "rounded-[4px] border px-2 py-1 text-[10px] font-medium font-mono tabular-nums cursor-pointer transition-colors",
-                    filter === key
-                      ? "border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]"
-                      : "border-[#CBD5E1] bg-white text-[#475569] hover:bg-[#F8FAFC]",
-                  )}
-                >
-                  {label} ({count})
-                </button>
-              );
-            })}
+          <div className="space-y-2">
+            <Input
+              id="issue-search-input"
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && searchQuery) {
+                  e.stopPropagation();
+                  setSearchQuery("");
+                }
+              }}
+              placeholder="Filter rules or messages (Ctrl+K)..."
+              aria-label="Filter audit issues"
+              className="h-7 text-[11px]"
+            />
+            <div className="flex items-center gap-1 flex-wrap">
+              {(["all", "fail", "warn", "pass"] as const).map((key) => {
+                const label =
+                  key === "all"
+                    ? strings.filterAll
+                    : key === "fail"
+                      ? strings.filterFail
+                      : key === "warn"
+                        ? strings.filterWarn
+                        : strings.filterPass;
+                const count =
+                  key === "all"
+                    ? report?.issues.length ?? 0
+                    : key === "fail"
+                      ? report?.summary.fail ?? 0
+                      : key === "warn"
+                        ? report?.summary.warn ?? 0
+                        : report?.summary.pass ?? 0;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={filter === key}
+                    onClick={() => setFilter(key)}
+                    className={cn(
+                      "rounded-[4px] border px-2 py-1 text-[10px] font-medium font-mono tabular-nums cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]",
+                      filter === key
+                        ? "border-[#0F766E] bg-[#F0FDFA] text-[#0F766E]"
+                        : "border-[#CBD5E1] bg-white text-[#475569] hover:bg-[#F8FAFC]",
+                    )}
+                  >
+                    {label} ({count})
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="space-y-2">
@@ -249,9 +276,9 @@ export function InspectorPanel({
                   type="button"
                   onClick={() => onSelectIssue(issue)}
                   className={cn(
-                    "w-full rounded-[4px] border p-2.5 text-left transition-colors cursor-pointer",
+                    "w-full rounded-[4px] border p-2.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]",
                     isSelected
-                      ? "border-[#1D4ED8] bg-[#EFF6FF]"
+                      ? "border-[#0F766E] bg-[#F0FDFA]"
                       : issue.severity === "fail"
                         ? "border-[#FCA5A5] bg-[#FEF2F2]/60 hover:bg-[#FEF2F2]"
                         : issue.severity === "warn"
@@ -307,7 +334,7 @@ export function InspectorPanel({
                   )}
 
                   {issue.fixable && issue.severity !== "pass" && (
-                    <div className="mt-1.5 text-[10px] font-medium text-[#1D4ED8] flex items-center gap-1">
+                    <div className="mt-1.5 text-[10px] font-medium text-[#0F766E] flex items-center gap-1">
                       <Wrench className="h-3 w-3" />
                       Fixable in Quick-Fix tab
                     </div>
@@ -367,7 +394,7 @@ export function InspectorPanel({
                     className={cn(
                       "px-2.5 py-2 text-[11px] cursor-pointer transition-colors",
                       isActive
-                        ? "bg-[#EFF6FF] border-l-2 border-[#1D4ED8]"
+                        ? "bg-[#F0FDFA] border-l-2 border-[#0F766E]"
                         : item.severity === "fail"
                           ? "bg-[#FEF2F2]/70"
                           : "bg-white hover:bg-[#F8FAFC]",
@@ -382,7 +409,7 @@ export function InspectorPanel({
                           "font-mono text-[10px] font-semibold",
                           item.severity === "fail"
                             ? "text-[#991B1B]"
-                            : "text-[#1D4ED8]",
+                            : "text-[#0F766E]",
                         )}
                       >
                         [{item.role}]
@@ -440,7 +467,7 @@ export function InspectorPanel({
                 type="checkbox"
                 checked={displayDocTitle}
                 onChange={(e) => setDisplayDocTitle(e.target.checked)}
-                className="h-3.5 w-3.5 accent-[#1D4ED8] rounded-[3px]"
+                className="h-3.5 w-3.5 accent-[#0F766E] rounded-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
               />
               <span>{strings.fieldDisplayDocTitle}</span>
             </label>
@@ -464,11 +491,12 @@ export function InspectorPanel({
                   <button
                     key={preset}
                     type="button"
+                    aria-pressed={lang === preset}
                     onClick={() => setLang(preset)}
                     className={cn(
-                      "rounded-[3px] border px-1.5 py-0.5 font-mono text-[10px] cursor-pointer",
+                      "rounded-[3px] border px-1.5 py-0.5 font-mono text-[10px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]",
                       lang === preset
-                        ? "border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]"
+                        ? "border-[#0F766E] bg-[#F0FDFA] text-[#0F766E]"
                         : "border-[#CBD5E1] bg-white text-[#475569] hover:bg-[#F1F5F9]",
                     )}
                   >
@@ -483,7 +511,7 @@ export function InspectorPanel({
                 type="checkbox"
                 checked={setPdfuaid}
                 onChange={(e) => setSetPdfuaid(e.target.checked)}
-                className="h-3.5 w-3.5 accent-[#1D4ED8] rounded-[3px]"
+                className="h-3.5 w-3.5 accent-[#0F766E] rounded-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
               />
               <span>{strings.fieldPdfuaid}</span>
             </label>

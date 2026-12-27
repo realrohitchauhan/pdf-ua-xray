@@ -224,7 +224,7 @@ export function PdfCanvasPanel({
           </Button>
           {report?.summary.contrastChecked && (
             <span className="hidden xl:inline-flex items-center gap-1 rounded-[4px] border border-[#CBD5E1] bg-[#F8FAFC] px-2 py-1 font-mono text-[10px] text-[#334155]">
-              <Contrast className="h-3 w-3 text-[#1D4ED8]" />
+              <Contrast className="h-3 w-3 text-[#0F766E]" />
               {strings.contrastComplete}
             </span>
           )}
@@ -262,10 +262,12 @@ export function PdfCanvasPanel({
               readingOrderBoxes.map((node) => {
                 const box = node.bbox!;
                 const isSelected = node.id === selectedTagId;
+                const overlayLabel = `Reading order #${node.readingOrder} <${node.type}>${node.alt ? ` — ${node.alt}` : ""}`;
                 return (
                   <button
                     key={node.id}
                     type="button"
+                    aria-label={overlayLabel}
                     onClick={() => onSelectTag(node)}
                     title={`#${node.readingOrder} <${node.type}>${node.alt ? ` — ${node.alt}` : ""}`}
                     style={{
@@ -275,13 +277,13 @@ export function PdfCanvasPanel({
                       height: `${box.h * 100}%`,
                     }}
                     className={cn(
-                      "absolute border transition-colors cursor-pointer bg-transparent",
+                      "absolute border transition-colors cursor-pointer bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]",
                       isSelected
-                        ? "border-2 border-[#1D4ED8] bg-[#1D4ED8]/10 z-20"
-                        : "border-[#1D4ED8]/45 border-dashed hover:border-[#1D4ED8] hover:bg-[#1D4ED8]/5 z-10",
+                        ? "border-2 border-[#0F766E] bg-[#0F766E]/10 z-20"
+                        : "border-[#0F766E]/45 border-dashed hover:border-[#0F766E] hover:bg-[#0F766E]/5 z-10",
                     )}
                   >
-                    <span className="absolute -top-2.5 -left-2.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[3px] border border-white bg-[#1D4ED8] px-1 font-mono text-[9px] font-semibold text-white tabular-nums">
+                    <span className="absolute -top-2.5 -left-2.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[3px] border border-white bg-[#0F766E] px-1 font-mono text-[9px] font-semibold text-white tabular-nums">
                       {node.readingOrder}
                     </span>
                   </button>
@@ -298,6 +300,7 @@ export function PdfCanvasPanel({
                   <button
                     key={`fail-${issue.id}`}
                     type="button"
+                    aria-label={issue.message}
                     onClick={() => onSelectIssue(issue)}
                     title={issue.message}
                     style={{
@@ -307,7 +310,7 @@ export function PdfCanvasPanel({
                       height: `${box.h * 100}%`,
                     }}
                     className={cn(
-                      "absolute cursor-pointer transition-colors",
+                      "absolute cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626]",
                       isSelected
                         ? "border-2 border-[#DC2626] bg-[#DC2626]/20 z-30"
                         : "border-2 border-[#DC2626]/85 bg-[#DC2626]/10 hover:bg-[#DC2626]/18 z-25",

@@ -169,9 +169,30 @@ export function App() {
 
   const isLargeFile = Boolean(pdfBytes && pdfBytes.byteLength > LARGE_FILE_THRESHOLD);
 
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setActiveTab("issues");
+        window.requestAnimationFrame(() => {
+          document.getElementById("issue-search-input")?.focus();
+        });
+        return;
+      }
+      if (e.key === "Escape") {
+        setSelectedTagId(null);
+        setSelectedIssueId(null);
+        setIsDragging(false);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
   return (
     <div
-      className="flex h-screen flex-col overflow-hidden bg-[#F1F5F9] text-[#0F172A]"
+      className="flex min-h-screen lg:h-screen flex-col lg:overflow-hidden bg-[#F1F5F9] text-[#0F172A]"
       onDragOver={(e) => {
         e.preventDefault();
         setIsDragging(true);
@@ -192,8 +213,8 @@ export function App() {
       {/* Drag overlay */}
       {isDragging && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/25 p-6 pointer-events-none">
-          <div className="rounded-[6px] border-2 border-dashed border-[#1D4ED8] bg-white px-8 py-6 text-center">
-            <Upload className="mx-auto h-6 w-6 text-[#1D4ED8]" />
+          <div className="rounded-[6px] border-2 border-dashed border-[#0F766E] bg-white px-8 py-6 text-center">
+            <Upload className="mx-auto h-6 w-6 text-[#0F766E]" />
             <p className="mt-2 text-sm font-semibold text-[#0F172A]">
               {strings.dropHint}
             </p>
@@ -286,14 +307,19 @@ export function App() {
           <span className="mx-0.5 h-4 w-px bg-[#CBD5E1] hidden sm:inline-block" />
 
           {/* Language Switcher EN / DE / FR / ES */}
-          <div className="inline-flex rounded-[4px] border border-[#CBD5E1] bg-[#F8FAFC] p-0.5">
+          <div
+            role="group"
+            aria-label="Language"
+            className="inline-flex rounded-[4px] border border-[#CBD5E1] bg-[#F8FAFC] p-0.5"
+          >
             {LOCALES.map((loc) => (
               <button
                 key={loc}
                 type="button"
+                aria-pressed={locale === loc}
                 onClick={() => setLocale(loc)}
                 className={cn(
-                  "rounded-[3px] px-1.5 py-0.5 font-mono text-[10px] font-semibold cursor-pointer transition-colors",
+                  "rounded-[3px] px-1.5 py-0.5 font-mono text-[10px] font-semibold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]",
                   locale === loc
                     ? "bg-[#334155] text-white"
                     : "text-[#475569] hover:text-[#0F172A]",
@@ -319,7 +345,7 @@ export function App() {
       )}
 
       {/* Main 3-Pane Preflight Workbench */}
-      <main className="grid flex-1 min-h-0 grid-cols-1 lg:grid-cols-[270px_minmax(0,1fr)_370px] overflow-hidden">
+      <main className="grid flex-1 min-h-0 grid-cols-1 lg:grid-cols-[270px_minmax(0,1fr)_370px] lg:overflow-hidden">
         <TagTreePanel
           report={report}
           strings={strings}
@@ -366,7 +392,7 @@ export function App() {
           href={GITHUB_ISSUES_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="font-medium text-[#1D4ED8] hover:underline"
+          className="font-medium text-[#0F766E] hover:underline rounded-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
         >
           {strings.footerReportBug}
         </a>

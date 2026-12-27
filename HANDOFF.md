@@ -83,3 +83,24 @@ This log coordinates work between **Account 1 (`RC`)** and **Account 2 (`DR`)** 
   - `U3` can now consume `report.classification` and `report.metadata.quickFixSupported` to render edge-case diagnostic banners and disable Quick-Fix in the UI once `C3` is also complete.
 - **Recommended Next Ticket**: `C2` (MCID/Page reading order mapping, `/Tabs /S`, list & table scope checks) or `U1` (Teal `#0F766E` accent alignment).
 
+### 2026-12-27 — `U1` (`DR`) — Industrial Teal (`#0F766E`), Mobile 375px & Keyboard/A11y Fixes
+- **Branch / PR**: `dr/u1-ui-craft-a11y` -> PR pending creation to `main`
+- **Summary**:
+  - Migrated all cobalt `#1D4ED8` / `#1E40AF` / `#EFF6FF` / `#93C5FD` / `--color-accent-cobalt` tokens to `#0F766E` (`#115E59` hover, `#F0FDFA` tint, `#99F6E4` border, `--color-accent-teal`) across `src/index.css`, `src/components/ui/*`, `src/App.tsx`, `src/ui/*`, and `src/core/reports.ts`.
+  - Fixed mobile (`375px`) vertical clipping by updating `App.tsx` root and `<main>` to `min-h-screen lg:h-screen` and `lg:overflow-hidden`.
+  - Added global `Escape` (clear active tag/issue selection & drag state) and `Ctrl+K` / `Cmd+K` (focus `#issue-search-input` in Issues tab) keyboard shortcuts in `src/App.tsx` and `src/ui/InspectorPanel.tsx`.
+  - Upgraded `src/ui/TagTreePanel.tsx` to `role="tree"` / `role="group"` / `role="treeitem"` with `aria-expanded`, `aria-selected`, `ArrowLeft`/`ArrowRight` expand/collapse, and a real keyboard-accessible `<button>` for the chevron toggle.
+  - Added `aria-pressed` to locale switcher, filter pills, and language preset buttons; `aria-label` to canvas overlay buttons (`src/ui/PdfCanvasPanel.tsx`); and `focus-visible:ring-2 focus-visible:ring-[#0F766E]` across interactive controls and `TabsContent`.
+- **Files Changed**:
+  - `src/index.css`, `src/components/ui/button.tsx`, `src/components/ui/badge.tsx`, `src/components/ui/input.tsx`, `src/components/ui/tabs.tsx`, `src/core/reports.ts` — `#0F766E` teal token migration + tab focus rings.
+  - `src/App.tsx` — mobile scroll layout, `Esc` / `Ctrl+K` shortcuts, locale `aria-pressed` + focus rings, teal drag overlay & footer link.
+  - `src/ui/TagTreePanel.tsx` — `role="tree"` / `role="treeitem"` / `aria-expanded`, accessible chevron button, arrow-key expand/collapse, teal selection.
+  - `src/ui/PdfCanvasPanel.tsx` — teal overlays + `aria-label` and `focus-visible` rings.
+  - `src/ui/InspectorPanel.tsx` — `#issue-search-input` (`Ctrl+K`), teal accents, `aria-pressed` + `focus-visible` rings.
+  - `BOARD.md`, `HANDOFF.md` — updated `U1` status and handoff entry.
+- **Verification**:
+  - `npm run verify` -> PASS (`tsc -b`, `eslint .`, `vitest run`: 2 files / 6 tests passed, `vite build`).
+- **Known Gaps / Notes for Next Agent**:
+  - `U2` (`InspectorPanel` `useEffect` state refactor + 3-pane scroll-into-view) and `U4` (up/down roving tabindex in `TagTreePanel` + live-region announcements) remain open.
+- **Recommended Next Ticket**: `U2` or `C2`.
+

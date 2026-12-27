@@ -20,7 +20,7 @@ The tickets below reconcile `T0` tooling/docs on top of `main` and break down th
 | **`C2`** | MCID/Page Reading Order Mapping, `/Tabs /S`, List & Table Scope Checks | Unassigned | Ready | — |
 | **`C3`** | Font Embedding, `/ToUnicode` CMap Audit & Contrast Hardening | Unassigned | Ready | — |
 | **`C4`** | Browser RAM Boundaries (`150 MB` Guard), Buffer Reuse & Web Worker | Unassigned | Ready | — |
-| **`U1`** | Industrial Teal (`#0F766E`) Accent Alignment & Report Styling | Unassigned | Ready | — |
+| **`U1`** | [x] Industrial Teal (`#0F766E`) Accent Alignment, Mobile & A11y Polish | `DR` | In Review | `dr/u1-ui-craft-a11y` |
 | **`U2`** | `InspectorPanel` State Refactor & Synced 3-Pane Highlighting | Unassigned | Ready | — |
 | **`U3`** | Edge-Case Diagnostics UI & Font/Unicode Inspector Views | Unassigned | Blocked by `C3` | — |
 | **`U4`** | Workbench Keyboard Navigation, Tree `aria-expanded` & A11y Polish | Unassigned | Ready | — |
