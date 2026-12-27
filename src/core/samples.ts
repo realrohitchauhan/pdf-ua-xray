@@ -1,5 +1,6 @@
 import {
   PDFBool,
+  PDFDict,
   PDFDocument,
   PDFName,
   PDFNumber,
@@ -27,6 +28,7 @@ function makeStructElement(
     alt?: string;
     actualText?: string;
     bbox?: [number, number, number, number];
+    scope?: "Column" | "Row" | "Both";
     kids?: PDFRef[];
   },
 ): PDFRef {
@@ -42,18 +44,33 @@ function makeStructElement(
   if (opts.actualText) {
     dict.set(PDFName.of("ActualText"), PDFString.of(opts.actualText));
   }
+  const attrs: PDFDict[] = [];
   if (opts.bbox) {
     const [x0, y0, x1, y1] = opts.bbox;
-    const attrDict = pdfDoc.context.obj({
-      O: PDFName.of("Layout"),
-      BBox: pdfDoc.context.obj([
-        PDFNumber.of(x0),
-        PDFNumber.of(y0),
-        PDFNumber.of(x1),
-        PDFNumber.of(y1),
-      ]),
-    });
-    dict.set(PDFName.of("A"), attrDict);
+    attrs.push(
+      pdfDoc.context.obj({
+        O: PDFName.of("Layout"),
+        BBox: pdfDoc.context.obj([
+          PDFNumber.of(x0),
+          PDFNumber.of(y0),
+          PDFNumber.of(x1),
+          PDFNumber.of(y1),
+        ]),
+      }),
+    );
+  }
+  if (opts.scope) {
+    attrs.push(
+      pdfDoc.context.obj({
+        O: PDFName.of("Table"),
+        Scope: PDFName.of(opts.scope),
+      }),
+    );
+  }
+  if (attrs.length === 1) {
+    dict.set(PDFName.of("A"), attrs[0]);
+  } else if (attrs.length > 1) {
+    dict.set(PDFName.of("A"), pdfDoc.context.obj(attrs));
   }
   if (opts.kids && opts.kids.length > 0) {
     dict.set(PDFName.of("K"), pdfDoc.context.obj(opts.kids));
@@ -74,6 +91,7 @@ export async function buildCompliantSamplePdf(): Promise<Uint8Array> {
   const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
 
   const page = pdfDoc.addPage([595.28, 841.89]); // A4 portrait
+  page.node.set(PDFName.of("Tabs"), PDFName.of("S"));
   const { width, height } = page.getSize();
   const margin = 48;
 
@@ -389,6 +407,7 @@ export async function buildCompliantSamplePdf(): Promise<Uint8Array> {
         parentRef: trRef,
         actualText: cellText,
         bbox: [colX[cIdx], ry, nextX, ry + rowH],
+        scope: rIdx === 0 ? "Column" : undefined,
       });
     });
 

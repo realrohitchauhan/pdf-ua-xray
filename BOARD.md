@@ -16,11 +16,11 @@ The tickets below reconcile `T0` tooling/docs on top of `main` and break down th
 | ID | Title | Owner | Status | Branch / PR |
 | :--- | :--- | :--- | :--- | :--- |
 | **`T0`** | Repo Bootstrap, ESLint/Verify, CI & Coordination Docs | `DR` | Done | `dr/t0-bootstrap` (PR #1) |
-| **`C1`** | [x] Encrypted, Scanned & Malformed PDF Edge-Case Classifier | `DR` | In Review | `dr/c1-pdf-inspector` |
-| **`C2`** | MCID/Page Reading Order Mapping, `/Tabs /S`, List & Table Scope Checks | Unassigned | Ready | — |
+| **`C1`** | [x] Encrypted, Scanned & Malformed PDF Edge-Case Classifier | `DR` | Done | `dr/c1-pdf-inspector` (PR #2) |
+| **`C2`** | [x] MCID/Page Reading Order Mapping, `/Tabs /S`, List & Table Scope Checks | `DR` | In Review | `dr/c2-deep-checks` (PR #4) |
 | **`C3`** | Font Embedding, `/ToUnicode` CMap Audit & Contrast Hardening | Unassigned | Ready | — |
 | **`C4`** | Browser RAM Boundaries (`150 MB` Guard), Buffer Reuse & Web Worker | Unassigned | Ready | — |
-| **`U1`** | [x] Industrial Teal (`#0F766E`) Accent Alignment, Mobile & A11y Polish | `DR` | In Review | `dr/u1-ui-craft-a11y` |
+| **`U1`** | [x] Industrial Teal (`#0F766E`) Accent Alignment, Mobile & A11y Polish | `DR` | Done | `dr/u1-ui-craft-a11y` (PR #3) |
 | **`U2`** | `InspectorPanel` State Refactor & Synced 3-Pane Highlighting | Unassigned | Ready | — |
 | **`U3`** | Edge-Case Diagnostics UI & Font/Unicode Inspector Views | Unassigned | Blocked by `C3` | — |
 | **`U4`** | Workbench Keyboard Navigation, Tree `aria-expanded` & A11y Polish | Unassigned | Ready | — |
