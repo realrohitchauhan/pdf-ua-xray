@@ -62,6 +62,9 @@ export interface ContrastMeta {
   fontSizePt: number;
   isLargeText: boolean;
   sampleText: string;
+  confidence?: "high" | "low";
+  advisory?: string;
+  bgVariance?: number;
 }
 
 export interface AuditIssue {
