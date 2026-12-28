@@ -10,6 +10,10 @@ export interface UiStrings {
   exportHtml: string;
   sizeWarningTitle: string;
   sizeWarningBody: string;
+  hardGuardTitle: string;
+  hardGuardBody: string;
+  hardGuardConfirm: string;
+  hardGuardCancel: string;
   panelTagTree: string;
   panelCanvas: string;
   tabIssues: string;
@@ -70,6 +74,11 @@ const EN: UiStrings = {
   sizeWarningTitle: "Large file warning (>50 MB)",
   sizeWarningBody:
     "This PDF exceeds 50 MB. Local browser parsing and contrast sampling may use high memory or take longer.",
+  hardGuardTitle: "High memory guard (>150 MB)",
+  hardGuardBody:
+    "Opening this file locally may exceed browser tab memory limits. Confirm before parsing.",
+  hardGuardConfirm: "Parse Anyway",
+  hardGuardCancel: "Cancel",
   panelTagTree: "Structure Tag Tree",
   panelCanvas: "Preflight Canvas",
   tabIssues: "Audit Issues",
