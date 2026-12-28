@@ -98,7 +98,7 @@ export async function buildCompliantSamplePdf(): Promise<Uint8Array> {
   // Color palette matching print-preflight styling
   const ink = rgb(0.06, 0.09, 0.16);
   const slate = rgb(0.2, 0.25, 0.33);
-  const muted = rgb(0.31, 0.36, 0.43); // ~6.4:1 contrast on white
+  const muted = rgb(0.2, 0.25, 0.33); // ~10.3:1 contrast on white (safe after canvas anti-aliasing)
   const cobalt = rgb(0.11, 0.31, 0.85);
   const hairline = rgb(0.8, 0.84, 0.88);
   const softBg = rgb(0.95, 0.97, 0.99);

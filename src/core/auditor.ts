@@ -69,6 +69,15 @@ function readStreamText(stream: PDFRawStream): string {
   }
 }
 
+function unescapeXml(value: string): string {
+  return value
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&apos;", "'")
+    .replaceAll("&amp;", "&");
+}
+
 function parseXmpMetadata(xmp: string): {
   pdfuaidPart: string | null;
   pdfuaidConformance: string | null;
@@ -88,7 +97,8 @@ function parseXmpMetadata(xmp: string): {
   const titleMatch = xmp.match(
     /<dc:title[\s\S]*?<rdf:li[^>]*>([\s\S]*?)<\/rdf:li>[\s\S]*?<\/dc:title>/i,
   );
-  const xmpTitle = titleMatch?.[1]?.trim() || null;
+  const rawTitle = titleMatch?.[1]?.trim();
+  const xmpTitle = rawTitle ? unescapeXml(rawTitle) : null;
 
   return { pdfuaidPart, pdfuaidConformance, xmpTitle };
 }
@@ -99,6 +109,8 @@ function pdfBBoxToNormalized(
   pageWidthPt: number,
   pageHeightPt: number,
 ): NormalizedBox {
+  const safeW = pageWidthPt > 0 && Number.isFinite(pageWidthPt) ? pageWidthPt : 595.28;
+  const safeH = pageHeightPt > 0 && Number.isFinite(pageHeightPt) ? pageHeightPt : 841.89;
   const [x0, y0, x1, y1] = rect;
   const left = Math.min(x0, x1);
   const right = Math.max(x0, x1);
@@ -107,10 +119,10 @@ function pdfBBoxToNormalized(
 
   return {
     page,
-    x: Math.max(0, Math.min(1, left / pageWidthPt)),
-    y: Math.max(0, Math.min(1, (pageHeightPt - top) / pageHeightPt)),
-    w: Math.max(0.01, Math.min(1, (right - left) / pageWidthPt)),
-    h: Math.max(0.01, Math.min(1, (top - bottom) / pageHeightPt)),
+    x: Math.max(0, Math.min(1, left / safeW)),
+    y: Math.max(0, Math.min(1, (safeH - top) / safeH)),
+    w: Math.max(0.01, Math.min(1, (right - left) / safeW)),
+    h: Math.max(0.01, Math.min(1, (top - bottom) / safeH)),
   };
 }
 
