@@ -49,67 +49,85 @@ function TreeRow({
         : "";
 
   return (
-    <li>
-      <button
-        type="button"
-        onClick={() => onSelectTag(node)}
+    <li role="none">
+      <div
         style={{ paddingLeft: `${8 + depth * 12}px` }}
         className={cn(
-          "group flex w-full items-center gap-1.5 py-1 pr-2 text-left text-[11px] transition-colors border-l-2 cursor-pointer",
+          "group flex w-full items-center gap-1 pr-2 text-left text-[11px] transition-colors border-l-2",
           isSelected
-            ? "border-[#1D4ED8] bg-[#EFF6FF] text-[#0F172A]"
+            ? "border-[#0F766E] bg-[#F0FDFA] text-[#0F172A]"
             : node.status === "fail"
               ? "border-[#DC2626] bg-[#FEF2F2]/50 hover:bg-[#FEF2F2]"
               : "border-transparent hover:bg-[#F8FAFC] text-[#334155]",
         )}
       >
         {hasChildren ? (
-          <span
-            role="presentation"
+          <button
+            type="button"
+            aria-label={expanded ? `Collapse ${node.type}` : `Expand ${node.type}`}
+            aria-expanded={expanded}
             onClick={(e) => {
               e.stopPropagation();
               setExpanded((prev) => !prev);
             }}
-            className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] hover:bg-[#E2E8F0] text-[#64748B]"
+            className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] hover:bg-[#E2E8F0] text-[#64748B] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
           >
             {expanded ? (
               <ChevronDown className="h-3 w-3" />
             ) : (
               <ChevronRight className="h-3 w-3" />
             )}
-          </span>
+          </button>
         ) : (
           <span className="inline-block w-4 shrink-0" />
         )}
 
-        {node.readingOrder !== null && (
-          <span className="inline-flex h-4 min-w-[18px] shrink-0 items-center justify-center rounded-[3px] bg-[#1D4ED8] px-1 font-mono text-[9px] font-semibold text-white tabular-nums">
-            {node.readingOrder}
-          </span>
-        )}
-
-        <span
-          className={cn(
-            "font-mono text-[11px] font-semibold shrink-0",
-            node.isArtifact ? "text-[#64748B]" : "text-[#0F172A]",
-          )}
+        <button
+          type="button"
+          role="treeitem"
+          aria-selected={isSelected}
+          aria-expanded={hasChildren ? expanded : undefined}
+          onClick={() => onSelectTag(node)}
+          onKeyDown={(e) => {
+            if (hasChildren && e.key === "ArrowRight" && !expanded) {
+              e.preventDefault();
+              setExpanded(true);
+            } else if (hasChildren && e.key === "ArrowLeft" && expanded) {
+              e.preventDefault();
+              setExpanded(false);
+            }
+          }}
+          className="flex flex-1 min-w-0 items-center gap-1.5 py-1 text-left cursor-pointer rounded-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] focus-visible:ring-inset"
         >
-          &lt;{node.type}&gt;
-        </span>
+          {node.readingOrder !== null && (
+            <span className="inline-flex h-4 min-w-[18px] shrink-0 items-center justify-center rounded-[3px] bg-[#0F766E] px-1 font-mono text-[9px] font-semibold text-white tabular-nums">
+              {node.readingOrder}
+            </span>
+          )}
 
-        {snippet && (
-          <span className="truncate text-[10px] text-[#64748B] flex-1 min-w-0">
-            {snippet}
+          <span
+            className={cn(
+              "font-mono text-[11px] font-semibold shrink-0",
+              node.isArtifact ? "text-[#64748B]" : "text-[#0F172A]",
+            )}
+          >
+            &lt;{node.type}&gt;
           </span>
-        )}
 
-        <span className="ml-auto shrink-0 flex items-center gap-1">
-          {nodeStatusBadge(node)}
-        </span>
-      </button>
+          {snippet && (
+            <span className="truncate text-[10px] text-[#64748B] flex-1 min-w-0">
+              {snippet}
+            </span>
+          )}
+
+          <span className="ml-auto shrink-0 flex items-center gap-1">
+            {nodeStatusBadge(node)}
+          </span>
+        </button>
+      </div>
 
       {hasChildren && expanded && (
-        <ul>
+        <ul role="group">
           {node.children.map((child) => (
             <TreeRow
               key={child.id}
@@ -153,7 +171,7 @@ export function TagTreePanel({
             <span>{strings.noTagTree}</span>
           </div>
         ) : (
-          <ul>
+          <ul role="tree" aria-label={strings.panelTagTree}>
             {report.tagTree.map((root) => (
               <TreeRow
                 key={root.id}

@@ -179,7 +179,7 @@ export function formatReportHtml(report: AuditReport): string {
     ol.sr-list li:last-child { border-bottom: 0; }
     .idx { color: #64748B; min-width: 24px; }
     .role {
-      color: #1D4ED8;
+      color: #0F766E;
       font-family: "IBM Plex Mono", ui-monospace, monospace;
       font-size: 11px;
       min-width: 110px;

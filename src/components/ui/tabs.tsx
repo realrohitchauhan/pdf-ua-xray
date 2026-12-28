@@ -26,7 +26,7 @@ export const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-t-[4px] border border-b-0 border-transparent px-2.5 py-1.5 text-[11px] font-medium text-[#475569] transition-colors cursor-pointer hover:text-[#0F172A] data-[state=active]:border-[#CBD5E1] data-[state=active]:bg-white data-[state=active]:text-[#1D4ED8] data-[state=active]:font-semibold data-[state=active]:-mb-px data-[state=active]:pb-[7px]",
+      "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-t-[4px] border border-b-0 border-transparent px-2.5 py-1.5 text-[11px] font-medium text-[#475569] transition-colors cursor-pointer hover:text-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] focus-visible:ring-inset data-[state=active]:border-[#CBD5E1] data-[state=active]:bg-white data-[state=active]:text-[#0F766E] data-[state=active]:font-semibold data-[state=active]:-mb-px data-[state=active]:pb-[7px]",
       className,
     )}
     {...props}
@@ -41,7 +41,7 @@ export const TabsContent = React.forwardRef<
   <TabsPrimitive.Content
     ref={ref}
     className={cn(
-      "flex-1 min-h-0 overflow-y-auto focus-visible:outline-none",
+      "flex-1 min-h-0 overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] focus-visible:ring-inset",
       className,
     )}
     {...props}

@@ -8,7 +8,7 @@ const badgeVariants = cva(
     variants: {
       variant: {
         neutral: "border-[#CBD5E1] bg-[#F8FAFC] text-[#334155]",
-        accent: "border-[#93C5FD] bg-[#EFF6FF] text-[#1D4ED8]",
+        accent: "border-[#99F6E4] bg-[#F0FDFA] text-[#0F766E]",
         pass: "border-[#6EE7B7] bg-[#ECFDF5] text-[#065F46]",
         warn: "border-[#FCD34D] bg-[#FFFBEB] text-[#92400E]",
         fail: "border-[#FCA5A5] bg-[#FEF2F2] text-[#991B1B]",
