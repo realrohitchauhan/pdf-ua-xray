@@ -28,6 +28,14 @@ import {
   type ScreenReaderItem,
   type TagNode,
 } from "./types";
+import {
+  buildDocumentMcidIndex,
+  extractDirectMcidRefs,
+  mergeNormalizedBoxes,
+  readTableHeaderScope,
+  type DocumentMcidIndex,
+} from "./mcid";
+import { inspectDocumentFonts } from "./fonts";
 
 const ENGINE_VERSION = "0.1.0";
 
@@ -187,29 +195,38 @@ function buildPageRefMap(pdfDoc: PDFDocument): {
   return { refToPage, pageSizes, pageSizeList };
 }
 
+const MAX_ROLE_MAP_HOPS = 32;
+const MAX_TREE_DEPTH = 256;
+
 function extractTagTree(
   pdfDoc: PDFDocument,
   structRoot: PDFDict,
   roleMap: Map<string, string>,
   refToPage: Map<string, number>,
   pageSizes: Map<number, { widthPt: number; heightPt: number }>,
+  mcidIndex: DocumentMcidIndex,
 ): {
   roots: TagNode[];
   flatNodes: TagNode[];
   flatReadingOrder: TagNode[];
+  thScopeMap: Map<string, string | null>;
 } {
   const flatNodes: TagNode[] = [];
   const flatReadingOrder: TagNode[] = [];
+  const thScopeMap = new Map<string, string | null>();
   const visitedRefs = new Set<string>();
+  const visitedDicts = new WeakSet<PDFDict>();
   let nodeCounter = 0;
   let orderCounter = 0;
 
   const resolveRole = (rawType: string): string => {
     let curr = rawType;
     const seen = new Set<string>();
-    while (roleMap.has(curr) && !seen.has(curr)) {
+    let hops = 0;
+    while (roleMap.has(curr) && !seen.has(curr) && hops < MAX_ROLE_MAP_HOPS) {
       seen.add(curr);
       curr = roleMap.get(curr) ?? curr;
+      hops++;
     }
     return curr;
   };
@@ -218,7 +235,10 @@ function extractTagTree(
     raw: PDFObject | undefined,
     inheritedPage: number,
     parentIsArtifact: boolean,
+    depth: number,
   ): TagNode | null => {
+    if (depth > MAX_TREE_DEPTH) return null;
+
     const objectNumber = raw instanceof PDFRef ? raw.objectNumber : undefined;
     if (raw instanceof PDFRef) {
       const refKey = raw.toString();
@@ -228,6 +248,8 @@ function extractTagTree(
 
     const resolved = raw ? pdfDoc.context.lookup(raw) : undefined;
     if (!(resolved instanceof PDFDict)) return null;
+    if (visitedDicts.has(resolved)) return null;
+    visitedDicts.add(resolved);
 
     const sName = readPdfName(resolved.get(PDFName.of("S")));
     if (!sName) return null;
@@ -245,7 +267,33 @@ function extractTagTree(
       readPdfString(pdfDoc.context.lookup(resolved.get(PDFName.of("ActualText")))) ?? undefined;
     const lang =
       readPdfString(pdfDoc.context.lookup(resolved.get(PDFName.of("Lang")))) ?? undefined;
-    const bbox = readNodeBBox(pdfDoc, resolved, page, pageSizes);
+    let bbox = readNodeBBox(pdfDoc, resolved, page, pageSizes);
+    let mcidText: string | undefined;
+
+    if (!bbox || !actualText) {
+      const mcidRefs = extractDirectMcidRefs(pdfDoc, resolved, page, refToPage);
+      if (mcidRefs.length > 0) {
+        const matchedBoxes: NormalizedBox[] = [];
+        const matchedTexts: string[] = [];
+        for (const ref of mcidRefs) {
+          const hit = mcidIndex.byPageAndMcid.get(`${ref.page}:${ref.mcid}`);
+          if (hit) {
+            matchedBoxes.push(hit.bbox);
+            if (hit.text) matchedTexts.push(hit.text);
+          }
+        }
+        if (!bbox && matchedBoxes.length > 0) {
+          bbox = mergeNormalizedBoxes(matchedBoxes);
+        }
+        if (matchedTexts.length > 0) {
+          mcidText = matchedTexts.join(" ").trim();
+        }
+      }
+    }
+
+    if (normalizedType === "TH") {
+      thScopeMap.set(id, readTableHeaderScope(pdfDoc, resolved));
+    }
 
     const isArtifact = parentIsArtifact || normalizedType === "Artifact";
 
@@ -256,11 +304,11 @@ function extractTagTree(
     if (kObj instanceof PDFArray) {
       for (let i = 0; i < kObj.size(); i++) {
         const entry = kObj.get(i);
-        const child = visit(entry, page, isArtifact);
+        const child = visit(entry, page, isArtifact, depth + 1);
         if (child) children.push(child);
       }
     } else if (kRaw instanceof PDFRef || kObj instanceof PDFDict) {
-      const child = visit(kRaw, page, isArtifact);
+      const child = visit(kRaw, page, isArtifact, depth + 1);
       if (child) children.push(child);
     }
 
@@ -275,7 +323,7 @@ function extractTagTree(
         normalizedType === "Link" ||
         normalizedType === "Caption" ||
         normalizedType === "Table" ||
-        (children.length === 0 && Boolean(actualText || title || alt)));
+        (children.length === 0 && Boolean(actualText || title || alt || mcidText)));
 
     // Only assign sequential reading order to semantic content nodes (not structural wrappers that hold readable children).
     const hasReadableDescendant = children.some(
@@ -285,7 +333,7 @@ function extractTagTree(
       isReadableLeaf && (normalizedType === "Figure" || !hasReadableDescendant);
 
     const readingOrder = shouldNumber ? ++orderCounter : null;
-    const textPreview = actualText ?? alt ?? title ?? undefined;
+    const textPreview = actualText ?? alt ?? title ?? mcidText ?? undefined;
 
     const node: TagNode = {
       id,
@@ -318,15 +366,15 @@ function extractTagTree(
 
   if (rootKObj instanceof PDFArray) {
     for (let i = 0; i < rootKObj.size(); i++) {
-      const child = visit(rootKObj.get(i), 1, false);
+      const child = visit(rootKObj.get(i), 1, false, 0);
       if (child) roots.push(child);
     }
   } else if (rootKRaw instanceof PDFRef || rootKObj instanceof PDFDict) {
-    const child = visit(rootKRaw, 1, false);
+    const child = visit(rootKRaw, 1, false, 0);
     if (child) roots.push(child);
   }
 
-  return { roots, flatNodes, flatReadingOrder };
+  return { roots, flatNodes, flatReadingOrder, thScopeMap };
 }
 
 function buildScreenReaderFlow(
@@ -728,10 +776,16 @@ export async function auditPdfBytes(
   }
 
   const { refToPage, pageSizes, pageSizeList } = buildPageRefMap(pdfDoc);
+  const mcidIndex = buildDocumentMcidIndex(pdfDoc, pageSizes);
   const roleMap = structRoot ? buildRoleMap(pdfDoc, structRoot) : new Map<string, string>();
-  const { roots, flatNodes, flatReadingOrder } = structRoot
-    ? extractTagTree(pdfDoc, structRoot, roleMap, refToPage, pageSizes)
-    : { roots: [], flatNodes: [], flatReadingOrder: [] };
+  const { roots, flatNodes, flatReadingOrder, thScopeMap } = structRoot
+    ? extractTagTree(pdfDoc, structRoot, roleMap, refToPage, pageSizes, mcidIndex)
+    : {
+        roots: [],
+        flatNodes: [],
+        flatReadingOrder: [],
+        thScopeMap: new Map<string, string | null>(),
+      };
 
   const effectiveTitle = infoTitle || xmpTitle || null;
 
@@ -1102,6 +1156,367 @@ export async function auditPdfBytes(
       });
     }
   });
+
+  // 8. Table header /Scope check (PDFUA-TBL-003)
+  const thNodes = flatNodes.filter((n) => !n.isArtifact && n.type === "TH");
+  if (thNodes.length > 0) {
+    const validScopes = new Set(["Column", "Row", "Both"]);
+    const missingScopeNodes = thNodes.filter((th) => {
+      const scope = thScopeMap.get(th.id);
+      return !scope || !validScopes.has(scope);
+    });
+    if (missingScopeNodes.length > 0) {
+      missingScopeNodes.forEach((th, idx) => {
+        const issueId = `rule-tbl-scope-${idx + 1}`;
+        markNodeIssue(th, issueId, "fail");
+        pushIssue(issues, {
+          id: issueId,
+          ruleId: "PDFUA-TBL-003",
+          standard: "PDF/UA-1",
+          clause: "ISO 14289-1 §7.5",
+          severity: "fail",
+          category: "tables",
+          whatFailed: `/TH header cell on page ${th.page} is missing a valid /Scope attribute (/Column, /Row, or /Both)`,
+          expected: "Every /TH cell specifies /A << /O /Table /Scope /Column|/Row|/Both >>",
+          fix: "Assign /Scope (/Column, /Row, or /Both) to each /TH cell in the authoring tool",
+          page: th.page,
+          tagNodeId: th.id,
+          objectNumber: th.objectNumber,
+          bbox: th.bbox,
+        });
+      });
+    } else {
+      pushIssue(issues, {
+        id: "rule-tbl-scope-ok",
+        ruleId: "PDFUA-TBL-003",
+        standard: "PDF/UA-1",
+        clause: "ISO 14289-1 §7.5",
+        severity: "pass",
+        category: "tables",
+        whatFailed: `All ${thNodes.length} /TH header cell(s) declare valid /Scope attributes`,
+        expected: "Valid /Scope on all /TH table headers",
+        fix: "No action required",
+      });
+    }
+  }
+
+  // 9. List structure hierarchy /L -> /LI -> /Lbl|/LBody (PDFUA-LIST-001)
+  const listNodes = flatNodes.filter((n) => !n.isArtifact && n.type === "L");
+  if (listNodes.length > 0) {
+    let listFailed = false;
+    listNodes.forEach((listNode, idx) => {
+      const liChildren = listNode.children.filter((c) => !c.isArtifact && c.type === "LI");
+      const invalidDirect = listNode.children.filter(
+        (c) => !c.isArtifact && c.type !== "LI" && c.type !== "Caption" && c.type !== "L",
+      );
+      if (liChildren.length === 0 || invalidDirect.length > 0) {
+        listFailed = true;
+        const issueId = `rule-list-li-${idx + 1}`;
+        markNodeIssue(listNode, issueId, "fail");
+        pushIssue(issues, {
+          id: issueId,
+          ruleId: "PDFUA-LIST-001",
+          standard: "PDF/UA-1",
+          clause: "ISO 14289-1 §7.6",
+          severity: "fail",
+          category: "structure",
+          whatFailed:
+            liChildren.length === 0
+              ? `/L list on page ${listNode.page} contains no /LI list item children`
+              : `/L list on page ${listNode.page} contains invalid direct child <${invalidDirect[0].type}> instead of /LI`,
+          expected: "Every /L list contains /LI items with /Lbl and /LBody children",
+          fix: "Structure list items as /L -> /LI -> (/Lbl, /LBody)",
+          page: listNode.page,
+          tagNodeId: listNode.id,
+          objectNumber: listNode.objectNumber,
+          bbox: listNode.bbox,
+        });
+      } else {
+        for (const li of liChildren) {
+          const hasLblOrBody = li.children.some(
+            (c) => !c.isArtifact && (c.type === "Lbl" || c.type === "LBody"),
+          );
+          if (!hasLblOrBody) {
+            listFailed = true;
+            const issueId = `rule-list-body-${li.id}`;
+            markNodeIssue(li, issueId, "fail");
+            pushIssue(issues, {
+              id: issueId,
+              ruleId: "PDFUA-LIST-001",
+              standard: "PDF/UA-1",
+              clause: "ISO 14289-1 §7.6",
+              severity: "fail",
+              category: "structure",
+              whatFailed: `/LI list item on page ${li.page} is missing /Lbl or /LBody child elements`,
+              expected: "Each /LI contains /Lbl and/or /LBody structure elements",
+              fix: "Wrap list marker in /Lbl and list content in /LBody inside /LI",
+              page: li.page,
+              tagNodeId: li.id,
+              objectNumber: li.objectNumber,
+              bbox: li.bbox,
+            });
+          }
+        }
+      }
+    });
+
+    if (!listFailed) {
+      pushIssue(issues, {
+        id: "rule-list-ok",
+        ruleId: "PDFUA-LIST-001",
+        standard: "PDF/UA-1",
+        clause: "ISO 14289-1 §7.6",
+        severity: "pass",
+        category: "structure",
+        whatFailed: `All ${listNodes.length} /L list(s) follow valid /LI -> /Lbl|/LBody hierarchy`,
+        expected: "Valid /L -> /LI -> /Lbl|/LBody list nesting",
+        fix: "No action required",
+      });
+    }
+  }
+
+  // 10. Page /Tabs /S structure tabbing order (PDFUA-TABS-001)
+  if (hasStructTreeRoot) {
+    const pagesMissingTabs: number[] = [];
+    pdfDoc.getPages().forEach((page, idx) => {
+      const tabsName = readPdfName(page.node.get(PDFName.of("Tabs")));
+      if (tabsName !== "S") {
+        pagesMissingTabs.push(idx + 1);
+      }
+    });
+    if (pagesMissingTabs.length > 0) {
+      pushIssue(issues, {
+        id: "rule-tabs-s",
+        ruleId: "PDFUA-TABS-001",
+        standard: "PDF/UA-1",
+        clause: "ISO 14289-1 §7.18.3",
+        severity: "fail",
+        category: "structure",
+        whatFailed: `Page(s) ${pagesMissingTabs.join(", ")} do not declare /Tabs /S (structure tab order)`,
+        expected: "Every page in a tagged PDF declares /Tabs /S",
+        fix: "Set /Tabs /S on each page dictionary in the authoring or post-processing tool",
+        page: pagesMissingTabs[0],
+      });
+    } else {
+      pushIssue(issues, {
+        id: "rule-tabs-s-ok",
+        ruleId: "PDFUA-TABS-001",
+        standard: "PDF/UA-1",
+        clause: "ISO 14289-1 §7.18.3",
+        severity: "pass",
+        category: "structure",
+        whatFailed: `All ${pdfDoc.getPageCount()} page(s) declare /Tabs /S`,
+        expected: "Page tab order follows logical structure (/Tabs /S)",
+        fix: "No action required",
+      });
+    }
+  }
+
+  // 11. Reading order anomalies: tag tree order vs visual page Y-order (PDFUA-ORDER-001)
+  const nodesWithBoxes = flatReadingOrder.filter((n) => Boolean(n.bbox));
+  if (nodesWithBoxes.length >= 2) {
+    let orderAnomalies = 0;
+    for (let i = 1; i < nodesWithBoxes.length; i++) {
+      const prev = nodesWithBoxes[i - 1];
+      const curr = nodesWithBoxes[i];
+      if (!prev.bbox || !curr.bbox || prev.page !== curr.page) continue;
+
+      const horizOverlap =
+        Math.min(prev.bbox.x + prev.bbox.w, curr.bbox.x + curr.bbox.w) -
+        Math.max(prev.bbox.x, curr.bbox.x);
+      // Flag when consecutive overlapping-column items jump significantly upward on the page.
+      if (horizOverlap > 0.02 && curr.bbox.y + 0.08 < prev.bbox.y) {
+        orderAnomalies++;
+        const issueId = `rule-order-${orderAnomalies}`;
+        markNodeIssue(curr, issueId, "warn");
+        pushIssue(issues, {
+          id: issueId,
+          ruleId: "PDFUA-ORDER-001",
+          standard: "PDF/UA-1",
+          clause: "ISO 14289-1 §7.2",
+          severity: "warn",
+          category: "structure",
+          whatFailed: `Reading order jump on page ${curr.page}: <${curr.type}> (#${curr.readingOrder}) appears visually above preceding <${prev.type}> (#${prev.readingOrder})`,
+          expected: "Tag tree reading order matches visual top-to-bottom layout flow",
+          fix: "Reorder structure elements in /StructTreeRoot so logical order matches visual reading order",
+          page: curr.page,
+          tagNodeId: curr.id,
+          objectNumber: curr.objectNumber,
+          bbox: curr.bbox,
+        });
+      }
+    }
+    if (orderAnomalies === 0) {
+      pushIssue(issues, {
+        id: "rule-order-ok",
+        ruleId: "PDFUA-ORDER-001",
+        standard: "PDF/UA-1",
+        clause: "ISO 14289-1 §7.2",
+        severity: "pass",
+        category: "structure",
+        whatFailed: `Logical reading order aligns with visual page layout across ${nodesWithBoxes.length} positioned element(s)`,
+        expected: "Consistent top-to-bottom logical reading order",
+        fix: "No action required",
+      });
+    }
+  }
+
+  // 12. Orphan / untagged page text outside /StructTreeRoot on MCID-tagged pages (PDFUA-TAG-002)
+  if (hasStructTreeRoot) {
+    let orphanPages = 0;
+    for (const [pageNum, scan] of mcidIndex.pageScans.entries()) {
+      if (scan.hasMcids && scan.orphanTextCount > 0) {
+        orphanPages++;
+        pushIssue(issues, {
+          id: `rule-orphan-text-p${pageNum}`,
+          ruleId: "PDFUA-TAG-002",
+          standard: "PDF/UA-1",
+          clause: "ISO 14289-1 §7.1",
+          severity: "fail",
+          category: "structure",
+          whatFailed: `Page ${pageNum} has ${scan.orphanTextCount} untagged text operator(s) outside marked content${scan.orphanTextSample ? ` (e.g. "${scan.orphanTextSample}")` : ""}`,
+          expected: "All real page content is enclosed in tagged MCID sequences or /Artifact",
+          fix: "Tag orphan text in /StructTreeRoot or wrap decorative text in /Artifact BMC ... EMC",
+          page: pageNum,
+        });
+      }
+    }
+    const anyMcidPages = Array.from(mcidIndex.pageScans.values()).some((s) => s.hasMcids);
+    if (anyMcidPages && orphanPages === 0) {
+      pushIssue(issues, {
+        id: "rule-orphan-text-ok",
+        ruleId: "PDFUA-TAG-002",
+        standard: "PDF/UA-1",
+        clause: "ISO 14289-1 §7.1",
+        severity: "pass",
+        category: "structure",
+        whatFailed: "All text operators on MCID-tagged pages are enclosed in marked content",
+        expected: "Zero untagged orphan text outside /StructTreeRoot or /Artifact",
+        fix: "No action required",
+      });
+    }
+  }
+
+  // 13. Span / element-level /Lang override validation (PDFUA-LANG-002)
+  const langOverrideNodes = flatNodes.filter((n) => !n.isArtifact && n.lang !== undefined);
+  if (langOverrideNodes.length > 0) {
+    let invalidLangOverrides = 0;
+    langOverrideNodes.forEach((node, idx) => {
+      const trimmed = node.lang?.trim() ?? "";
+      if (!trimmed || !BCP47_REGEX.test(trimmed)) {
+        invalidLangOverrides++;
+        const issueId = `rule-lang-span-${idx + 1}`;
+        markNodeIssue(node, issueId, "fail");
+        pushIssue(issues, {
+          id: issueId,
+          ruleId: "PDFUA-LANG-002",
+          standard: "PDF/UA-1",
+          clause: "ISO 14289-1 §7.2",
+          severity: "fail",
+          category: "metadata",
+          whatFailed: `Element <${node.type}> on page ${node.page} has invalid /Lang override "${trimmed || "(empty)"}"`,
+          expected: "Every element-level /Lang override uses a valid non-empty BCP-47 tag",
+          fix: "Set a valid BCP-47 language tag (e.g. fr-FR, de-DE) on the structure element",
+          page: node.page,
+          tagNodeId: node.id,
+          objectNumber: node.objectNumber,
+          bbox: node.bbox,
+        });
+      }
+    });
+    if (invalidLangOverrides === 0) {
+      pushIssue(issues, {
+        id: "rule-lang-span-ok",
+        ruleId: "PDFUA-LANG-002",
+        standard: "PDF/UA-1",
+        clause: "ISO 14289-1 §7.2",
+        severity: "pass",
+        category: "metadata",
+        whatFailed: `All ${langOverrideNodes.length} element-level /Lang override(s) use valid BCP-47 tags`,
+        expected: "Valid BCP-47 syntax on all structure /Lang overrides",
+        fix: "No action required",
+      });
+    }
+  }
+
+  // 14. Font embedding & /ToUnicode CMap checks (PDFUA-FONT-001, PDFUA-FONT-002)
+  const docFonts = inspectDocumentFonts(pdfDoc);
+  if (docFonts.length > 0) {
+    const unembeddedCustom = docFonts.filter((f) => !f.isEmbedded && !f.isStandard14);
+    const unembeddedStd14 = docFonts.filter((f) => !f.isEmbedded && f.isStandard14);
+
+    if (unembeddedCustom.length > 0) {
+      unembeddedCustom.forEach((f, idx) => {
+        pushIssue(issues, {
+          id: `rule-font-embed-${idx + 1}`,
+          ruleId: "PDFUA-FONT-001",
+          standard: "PDF/UA-1",
+          clause: "ISO 14289-1 §7.21.4",
+          severity: "fail",
+          category: "metadata",
+          whatFailed: `Font "${f.baseFont}" (${f.subtype}) on page ${f.page} is not embedded (/FontFile* missing)`,
+          expected: "All fonts used in the document are embedded in the PDF",
+          fix: "Re-export the PDF with full or subset font embedding enabled",
+          page: f.page,
+        });
+      });
+    } else if (unembeddedStd14.length > 0) {
+      pushIssue(issues, {
+        id: "rule-font-embed-std14",
+        ruleId: "PDFUA-FONT-001",
+        standard: "PDF/UA-1",
+        clause: "ISO 14289-1 §7.21.4",
+        severity: "warn",
+        category: "metadata",
+        whatFailed: `Standard 14 font(s) (${unembeddedStd14.map((f) => f.baseFont).join(", ")}) are not embedded`,
+        expected: "ISO 14289-1 §7.21.4 requires embedding all fonts including Standard 14 fonts",
+        fix: "Embed subsetted font streams when exporting for strict PDF/UA-1 archiving",
+        page: unembeddedStd14[0].page,
+      });
+    } else {
+      pushIssue(issues, {
+        id: "rule-font-embed-ok",
+        ruleId: "PDFUA-FONT-001",
+        standard: "PDF/UA-1",
+        clause: "ISO 14289-1 §7.21.4",
+        severity: "pass",
+        category: "metadata",
+        whatFailed: `All ${docFonts.length} font(s) include embedded glyph streams`,
+        expected: "All fonts embedded",
+        fix: "No action required",
+      });
+    }
+
+    const unmappedFonts = docFonts.filter((f) => !f.hasExtractableEncoding);
+    if (unmappedFonts.length > 0) {
+      unmappedFonts.forEach((f, idx) => {
+        pushIssue(issues, {
+          id: `rule-font-unicode-${idx + 1}`,
+          ruleId: "PDFUA-FONT-002",
+          standard: "PDF/UA-1",
+          clause: "ISO 14289-1 §7.21.7",
+          severity: "fail",
+          category: "metadata",
+          whatFailed: `Font "${f.baseFont}" (${f.subtype}) on page ${f.page} lacks a /ToUnicode CMap or standard Unicode encoding`,
+          expected: "Every font provides a /ToUnicode CMap or standard encoding for extractable text",
+          fix: "Re-export with /ToUnicode CMap generation enabled so assistive technology can extract text",
+          page: f.page,
+        });
+      });
+    } else {
+      pushIssue(issues, {
+        id: "rule-font-unicode-ok",
+        ruleId: "PDFUA-FONT-002",
+        standard: "PDF/UA-1",
+        clause: "ISO 14289-1 §7.21.7",
+        severity: "pass",
+        category: "metadata",
+        whatFailed: `All ${docFonts.length} font(s) provide /ToUnicode or standard extractable text encoding`,
+        expected: "Reliable Unicode character mapping across all fonts",
+        fix: "No action required",
+      });
+    }
+  }
 
   const screenReaderFlow = buildScreenReaderFlow(metadata, flatNodes);
 

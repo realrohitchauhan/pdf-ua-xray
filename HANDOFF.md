@@ -104,3 +104,26 @@ This log coordinates work between **Account 1 (`RC`)** and **Account 2 (`DR`)** 
   - `U2` (`InspectorPanel` `useEffect` state refactor + 3-pane scroll-into-view) and `U4` (up/down roving tabindex in `TagTreePanel` + live-region announcements) remain open.
 - **Recommended Next Ticket**: `U2` or `C2`.
 
+### 2026-12-27 — `C2` (`DR`) — Deep PDF/UA Rule Checks, MCID Mapping & Cycle Hardening
+- **Branch / PR**: `dr/c2-deep-checks` -> PR pending creation to `main`
+- **Summary**:
+  - Added `src/core/mcid.ts` to parse page content streams (`BDC`/`BMC`/`EMC`, CTM/text matrices, `Tj`/`TJ`/`re`/`Do`) for `(page, MCID)` bounding boxes & text previews when `/A /BBox` is absent, plus orphan/untagged text detection (`PDFUA-TAG-002`) and `/TH /Scope` attribute extraction (`PDFUA-TBL-003`).
+  - Added `src/core/fonts.ts` to inspect `/Resources /Font` dictionaries for embedded glyph streams (`/FontFile*` / `Type3` `/CharProcs` -> `PDFUA-FONT-001`) and `/ToUnicode` CMap / standard Unicode encoding coverage (`PDFUA-FONT-002`).
+  - Hardened `src/core/auditor.ts` `RoleMap` resolution (32-hop cap + cycle set) and `extractTagTree` (`WeakSet<PDFDict>` + `MAX_TREE_DEPTH = 256`) against cyclic `/K` / `RoleMap` structures.
+  - Added `PDFUA-TBL-003` (`/TH /Scope`), `PDFUA-LIST-001` (`/L -> /LI -> /Lbl|/LBody`), `PDFUA-TABS-001` (page `/Tabs /S`), `PDFUA-ORDER-001` (tag tree vs visual Y-order inversions), `PDFUA-TAG-002` (orphan page text), `PDFUA-LANG-002` (span/element `/Lang` overrides), `PDFUA-FONT-001`, and `PDFUA-FONT-002`.
+  - Updated `buildCompliantSamplePdf()` in `src/core/samples.ts` to declare `/Tabs /S` and `/Scope /Column` on `/TH` cells.
+  - Added 8 unit tests in `tests/core/c2-deep-checks.test.ts` covering pass/fail fixtures for all new rules and cyclic tree hardening.
+- **Files Changed**:
+  - `src/core/mcid.ts` — MCID/MCR content-stream bounding-box & orphan text scanner + `/TH /Scope` helper.
+  - `src/core/fonts.ts` — Font embedding & `/ToUnicode` CMap inspector.
+  - `src/core/auditor.ts` — Integrated MCID fallback, cycle hardening, and `C2` deep checks.
+  - `src/core/samples.ts` — Added `/Tabs /S` and `/TH /Scope /Column` to compliant DEMO sample.
+  - `tests/core/c2-deep-checks.test.ts` — 8 synthetic pass/fail unit tests for `C2` rules.
+  - `BOARD.md`, `HANDOFF.md` — Ticket status & handoff log.
+- **Verification**:
+  - `npm run verify` -> PASS (`tsc -b`, `eslint .`, `vitest run`: 3 files / 14 tests passed, `vite build`).
+- **Known Gaps / Notes for Next Agent**:
+  - `C2` touches only `src/core/*`, `tests/core/*`, `BOARD.md`, and `HANDOFF.md` so it stays conflict-free with open `U1` and `C1` PRs.
+- **Recommended Next Ticket**: `C3` / `U2` (once `C1` and `U1` are merged).
+
+
