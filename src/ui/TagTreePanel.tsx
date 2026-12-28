@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, FileWarning } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { summarizeFontStatus, type FontCheckStatus } from "@/core/diagnostics";
 import type { UiStrings } from "@/core/i18n";
 import type { AuditReport, TagNode } from "@/core/types";
 import { cn } from "@/lib/utils";
@@ -268,34 +269,76 @@ export function TagTreePanel({
         )}
       </div>
 
-      {report && (
-        <div className="border-t border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[10px] font-mono text-[#475569] space-y-1 tabular-nums">
-          <div className="flex justify-between">
-            <span>/MarkInfo /Marked</span>
-            <span className={report.metadata.markInfoMarked ? "text-[#065F46] font-semibold" : "text-[#991B1B] font-semibold"}>
-              {String(report.metadata.markInfoMarked ?? "missing")}
-            </span>
+      {report && (() => {
+        const fontSummary = summarizeFontStatus(report);
+        const statusClass = (status: FontCheckStatus) =>
+          status === "pass"
+            ? "text-[#065F46] font-semibold"
+            : status === "warn"
+              ? "text-[#92400E] font-semibold"
+              : status === "fail"
+                ? "text-[#991B1B] font-semibold"
+                : "text-[#64748B] font-semibold";
+        const embedLabel =
+          fontSummary.embeddingStatus === "none"
+            ? "n/a"
+            : fontSummary.embeddingStatus === "pass"
+              ? fontSummary.total > 0
+                ? `${fontSummary.embeddedCount}/${fontSummary.total} ok`
+                : "pass"
+              : fontSummary.embeddingStatus === "warn"
+                ? `${fontSummary.unembeddedStd14Count} std14 warn`
+                : `${fontSummary.unembeddedCustomCount} missing`;
+        const unicodeLabel =
+          fontSummary.toUnicodeStatus === "none"
+            ? "n/a"
+            : fontSummary.toUnicodeStatus === "pass"
+              ? fontSummary.total > 0
+                ? `${fontSummary.extractableEncodingCount}/${fontSummary.total} ok`
+                : "pass"
+              : `${fontSummary.unmappedCount} unmapped`;
+
+        return (
+          <div className="border-t border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[10px] font-mono text-[#475569] space-y-1 tabular-nums">
+            <div className="flex justify-between">
+              <span>/MarkInfo /Marked</span>
+              <span className={report.metadata.markInfoMarked ? "text-[#065F46] font-semibold" : "text-[#991B1B] font-semibold"}>
+                {String(report.metadata.markInfoMarked ?? "missing")}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span>/Lang</span>
+              <span className={report.metadata.lang ? "text-[#065F46] font-semibold" : "text-[#991B1B] font-semibold"}>
+                {report.metadata.lang ?? "missing"}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span>DisplayDocTitle</span>
+              <span className={report.metadata.displayDocTitle ? "text-[#065F46] font-semibold" : "text-[#991B1B] font-semibold"}>
+                {String(report.metadata.displayDocTitle ?? "missing")}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span>pdfuaid:part</span>
+              <span className={report.metadata.pdfuaidPart === "1" ? "text-[#065F46] font-semibold" : "text-[#991B1B] font-semibold"}>
+                {report.metadata.pdfuaidPart ?? "missing"}
+              </span>
+            </div>
+            <div className="flex justify-between border-t border-[#E2E8F0] pt-1">
+              <span>{strings.metaFontEmbedding}</span>
+              <span className={statusClass(fontSummary.embeddingStatus)} data-testid="meta-font-embedding">
+                {embedLabel}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span>{strings.metaToUnicode}</span>
+              <span className={statusClass(fontSummary.toUnicodeStatus)} data-testid="meta-to-unicode">
+                {unicodeLabel}
+              </span>
+            </div>
           </div>
-          <div className="flex justify-between">
-            <span>/Lang</span>
-            <span className={report.metadata.lang ? "text-[#065F46] font-semibold" : "text-[#991B1B] font-semibold"}>
-              {report.metadata.lang ?? "missing"}
-            </span>
-          </div>
-          <div className="flex justify-between">
-            <span>DisplayDocTitle</span>
-            <span className={report.metadata.displayDocTitle ? "text-[#065F46] font-semibold" : "text-[#991B1B] font-semibold"}>
-              {String(report.metadata.displayDocTitle ?? "missing")}
-            </span>
-          </div>
-          <div className="flex justify-between">
-            <span>pdfuaid:part</span>
-            <span className={report.metadata.pdfuaidPart === "1" ? "text-[#065F46] font-semibold" : "text-[#991B1B] font-semibold"}>
-              {report.metadata.pdfuaidPart ?? "missing"}
-            </span>
-          </div>
-        </div>
-      )}
+        );
+      })()}
     </aside>
   );
 }

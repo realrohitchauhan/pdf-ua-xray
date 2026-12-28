@@ -11,6 +11,10 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { mergeContrastFindings } from "@/core/auditor";
+import {
+  getEdgeCaseDiagnostic,
+  isQuickFixSupported,
+} from "@/core/diagnostics";
 import { LOCALES, UI_STRINGS } from "@/core/i18n";
 import { assessPdfMemory } from "@/core/memory";
 import {
@@ -28,6 +32,7 @@ import type {
   TagNode,
 } from "@/core/types";
 import { cn, formatBytes } from "@/lib/utils";
+import { EdgeCaseBanner, HighMemoryGuardBanner } from "@/ui/EdgeCaseBanner";
 import { InspectorPanel } from "@/ui/InspectorPanel";
 import {
   buildSelectionForFigureFocus,
@@ -210,7 +215,7 @@ export function App() {
 
   const handleApplyQuickFix = useCallback(
     async (payload: QuickFixPayload) => {
-      if (!pdfBytes) return;
+      if (!pdfBytes || !isQuickFixSupported(report)) return;
       setIsPatching(true);
       try {
         const patched = await applyQuickFixInWorker(pdfBytes, payload);
@@ -222,16 +227,16 @@ export function App() {
         setIsPatching(false);
       }
     },
-    [pdfBytes, fileName, loadPdfBytes],
+    [pdfBytes, report, fileName, loadPdfBytes],
   );
 
   const handleDownloadPatched = useCallback(() => {
-    if (!pdfBytes) return;
+    if (!pdfBytes || !isQuickFixSupported(report)) return;
     const outName = fileName.endsWith("-patched.pdf")
       ? fileName
       : fileName.replace(/\.pdf$/i, "") + "-patched.pdf";
     triggerDownload(pdfBytes.slice(), outName, "application/pdf");
-  }, [pdfBytes, fileName]);
+  }, [pdfBytes, report, fileName]);
 
   const handleExportJson = () => {
     if (!report) return;
@@ -248,6 +253,7 @@ export function App() {
   const isLargeFile = Boolean(
     pdfBytes && assessPdfMemory(pdfBytes.byteLength).exceedsWarning,
   );
+  const edgeCaseDiagnostic = getEdgeCaseDiagnostic(report);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -413,43 +419,16 @@ export function App() {
         </div>
       </header>
 
-      {/* High Memory Hard Guard Confirmation (>150 MB) */}
+      {/* High Memory Guard Confirmation (>150 MB) */}
       {pendingLargeFile && (
-        <div
-          role="alertdialog"
-          aria-labelledby="hard-guard-title"
-          className="flex flex-wrap items-center justify-between gap-2 border-b border-[#FCA5A5] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B] shrink-0"
-        >
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-[#DC2626]" />
-            <span id="hard-guard-title" className="font-semibold">
-              {strings.hardGuardTitle}:
-            </span>
-            <span>
-              <span className="font-mono">{pendingLargeFile.file.name}</span>{" "}
-              (<span className="font-mono tabular-nums">{formatBytes(pendingLargeFile.byteLength)}</span>,{" "}
-              est. peak{" "}
-              <span className="font-mono tabular-nums">{formatBytes(pendingLargeFile.estimatedPeakBytes)}</span>
-              ). {strings.hardGuardBody}
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleCancelLargeFile}
-            >
-              {strings.hardGuardCancel}
-            </Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={() => void handleConfirmLargeFile()}
-            >
-              {strings.hardGuardConfirm}
-            </Button>
-          </div>
-        </div>
+        <HighMemoryGuardBanner
+          fileName={pendingLargeFile.file.name}
+          byteLength={pendingLargeFile.byteLength}
+          estimatedPeakBytes={pendingLargeFile.estimatedPeakBytes}
+          strings={strings}
+          onConfirm={() => void handleConfirmLargeFile()}
+          onCancel={handleCancelLargeFile}
+        />
       )}
 
       {/* Large File Warning Banner (>50 MB) */}
@@ -462,6 +441,11 @@ export function App() {
           <span className="font-semibold">{strings.sizeWarningTitle}:</span>
           <span>{strings.sizeWarningBody}</span>
         </div>
+      )}
+
+      {/* Edge-Case Diagnostic Banner (Malformed / Encrypted / Scanned) */}
+      {edgeCaseDiagnostic && (
+        <EdgeCaseBanner diagnostic={edgeCaseDiagnostic} strings={strings} />
       )}
 
       {/* Main 3-Pane Preflight Workbench */}

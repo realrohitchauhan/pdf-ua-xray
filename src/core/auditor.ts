@@ -1540,6 +1540,7 @@ export async function auditPdfBytes(
     missingAltFigures,
     pageSizes: pageSizeList,
     classification,
+    fonts: docFonts,
   };
 }
 
