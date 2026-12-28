@@ -13,12 +13,18 @@ import {
   decodePDFRawStream,
 } from "pdf-lib";
 import {
+  classifyLoadedPdf,
+  hasRawEncryptMarker,
+  precheckPdfBytes,
+} from "./classifier";
+import {
   formatRuleMessage,
   type AuditIssue,
   type AuditReport,
   type MissingAltFigure,
   type NormalizedBox,
   type PdfMetadataSummary,
+  type PdfPreflightClassification,
   type ScreenReaderItem,
   type TagNode,
 } from "./types";
@@ -485,14 +491,206 @@ function markNodeIssue(node: TagNode, issueId: string, severity: "fail" | "warn"
   }
 }
 
+function buildEdgeCaseReport(opts: {
+  fileName: string;
+  fileSizeBytes: number;
+  pageCount: number;
+  classification: PdfPreflightClassification;
+  issue: Omit<AuditIssue, "message">;
+}): AuditReport {
+  const issues: AuditIssue[] = [];
+  pushIssue(issues, opts.issue);
+
+  const metadata: PdfMetadataSummary = {
+    fileName: opts.fileName,
+    fileSizeBytes: opts.fileSizeBytes,
+    pageCount: opts.pageCount,
+    isTagged: false,
+    markInfoMarked: null,
+    hasStructTreeRoot: false,
+    lang: null,
+    title: null,
+    displayDocTitle: null,
+    xmpPresent: false,
+    pdfuaidPart: null,
+    pdfuaidConformance: null,
+    xmpTitle: null,
+    producer: null,
+    isEncrypted: opts.classification.isEncrypted,
+    isScannedImageOnly: opts.classification.isScannedImageOnly,
+    isMalformed: opts.classification.kind === "malformed",
+    quickFixSupported: opts.classification.quickFixSupported,
+  };
+
+  return {
+    generatedAt: new Date().toISOString(),
+    engineVersion: ENGINE_VERSION,
+    metadata,
+    summary: computeSummary(issues, 0, 0, 0, 0, 0, false),
+    tagTree: [],
+    flatReadingOrder: [],
+    issues,
+    screenReaderFlow: [],
+    missingAltFigures: [],
+    pageSizes: [],
+    classification: opts.classification,
+  };
+}
+
 export async function auditPdfBytes(
   bytes: Uint8Array,
   fileName = "document.pdf",
 ): Promise<AuditReport> {
-  const pdfDoc = await PDFDocument.load(bytes, {
-    ignoreEncryption: true,
-    updateMetadata: false,
-  });
+  const precheck = precheckPdfBytes(bytes);
+  if (!precheck.ok) {
+    const classification: PdfPreflightClassification = {
+      kind: "malformed",
+      hasPdfHeader: precheck.hasPdfHeader,
+      isEncrypted: false,
+      accessibilityExtractionAllowed: null,
+      isScannedImageOnly: false,
+      hasExtractableText: false,
+      imageXObjectCount: 0,
+      quickFixSupported: false,
+      reason: precheck.reason,
+    };
+    return buildEdgeCaseReport({
+      fileName,
+      fileSizeBytes: bytes.byteLength,
+      pageCount: 0,
+      classification,
+      issue: {
+        id: "rule-parse-malformed",
+        ruleId: "PDFUA-PARSE-001",
+        standard: "PDF/UA-1",
+        clause: "ISO 32000-1 §7.5",
+        severity: "fail",
+        category: "structure",
+        whatFailed: `Input file is not a valid PDF (${precheck.reason ?? "missing %PDF- header"})`,
+        expected: "A valid, uncorrupted PDF document beginning with a %PDF- header and valid cross-reference table",
+        fix: "Re-export or repair the source file as a valid PDF before running accessibility preflight",
+        fixable: false,
+      },
+    });
+  }
+
+  let pdfDoc: PDFDocument;
+  try {
+    pdfDoc = await PDFDocument.load(bytes, {
+      ignoreEncryption: true,
+      updateMetadata: false,
+    });
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    if (hasRawEncryptMarker(bytes) || /encrypt/i.test(detail)) {
+      const classification: PdfPreflightClassification = {
+        kind: "encrypted",
+        hasPdfHeader: true,
+        isEncrypted: true,
+        accessibilityExtractionAllowed: false,
+        isScannedImageOnly: false,
+        hasExtractableText: false,
+        imageXObjectCount: 0,
+        quickFixSupported: false,
+        reason: `Encrypted PDF could not be unlocked for structural inspection (${detail})`,
+      };
+      return buildEdgeCaseReport({
+        fileName,
+        fileSizeBytes: bytes.byteLength,
+        pageCount: 0,
+        classification,
+        issue: {
+          id: "rule-security-encrypted",
+          ruleId: "PDFUA-SEC-001",
+          standard: "PDF/UA-1",
+          clause: "ISO 14289-1 §7.16",
+          severity: "fail",
+          category: "security",
+          whatFailed: `Document is encrypted or password-protected (${detail})`,
+          expected: "Unencrypted PDF or encryption permissions permitting assistive-technology text extraction (P bit 10 = 1)",
+          fix: "Remove password/encryption restrictions in the source authoring tool and re-export as an unencrypted PDF/UA-1 file",
+          fixable: false,
+        },
+      });
+    }
+
+    const classification: PdfPreflightClassification = {
+      kind: "malformed",
+      hasPdfHeader: true,
+      isEncrypted: false,
+      accessibilityExtractionAllowed: null,
+      isScannedImageOnly: false,
+      hasExtractableText: false,
+      imageXObjectCount: 0,
+      quickFixSupported: false,
+      reason: `Corrupted or invalid PDF structure (${detail})`,
+    };
+    return buildEdgeCaseReport({
+      fileName,
+      fileSizeBytes: bytes.byteLength,
+      pageCount: 0,
+      classification,
+      issue: {
+        id: "rule-parse-corrupt",
+        ruleId: "PDFUA-PARSE-001",
+        standard: "PDF/UA-1",
+        clause: "ISO 32000-1 §7.5",
+        severity: "fail",
+        category: "structure",
+        whatFailed: `PDF structure is corrupted and cannot be parsed (${detail})`,
+        expected: "A valid PDF with intact cross-reference (xref) table, trailer, and object streams",
+        fix: "Repair or re-export the PDF from the original authoring application",
+        fixable: false,
+      },
+    });
+  }
+
+  const classification = classifyLoadedPdf(pdfDoc, true);
+  if (classification.kind === "malformed") {
+    return buildEdgeCaseReport({
+      fileName,
+      fileSizeBytes: bytes.byteLength,
+      pageCount: 0,
+      classification,
+      issue: {
+        id: "rule-parse-corrupt-tree",
+        ruleId: "PDFUA-PARSE-001",
+        standard: "PDF/UA-1",
+        clause: "ISO 32000-1 §7.5",
+        severity: "fail",
+        category: "structure",
+        whatFailed: `PDF structure is corrupted and cannot be parsed (${classification.reason ?? "invalid catalog or page tree"})`,
+        expected: "A valid PDF with intact cross-reference (xref) table, catalog, and /Pages tree",
+        fix: "Repair or re-export the PDF from the original authoring application",
+        fixable: false,
+      },
+    });
+  }
+
+  if (classification.isEncrypted) {
+    const permDetail =
+      classification.accessibilityExtractionAllowed === false
+        ? "and restricts assistive-technology text extraction (P bit 10 = 0)"
+        : "with an /Encrypt security dictionary";
+    return buildEdgeCaseReport({
+      fileName,
+      fileSizeBytes: bytes.byteLength,
+      pageCount: pdfDoc.getPageCount(),
+      classification,
+      issue: {
+        id: "rule-security-encrypted",
+        ruleId: "PDFUA-SEC-001",
+        standard: "PDF/UA-1",
+        clause: "ISO 14289-1 §7.16",
+        severity: "fail",
+        category: "security",
+        whatFailed: `Document is encrypted ${permDetail}; structural streams cannot be audited or patched`,
+        expected: "Unencrypted PDF or permissions permitting accessibility extraction without a user password",
+        fix: "Remove encryption / password protection in the source PDF and re-run preflight",
+        fixable: false,
+      },
+    });
+  }
 
   const catalog = pdfDoc.catalog;
   const markInfoDict = catalog.lookupMaybe(PDFName.of("MarkInfo"), PDFDict);
@@ -552,10 +750,29 @@ export async function auditPdfBytes(
     pdfuaidConformance,
     xmpTitle,
     producer,
+    isEncrypted: false,
+    isScannedImageOnly: classification.isScannedImageOnly,
+    isMalformed: false,
+    quickFixSupported: classification.quickFixSupported,
   };
 
   const issues: AuditIssue[] = [];
   const missingAltFigures: MissingAltFigure[] = [];
+
+  if (classification.isScannedImageOnly) {
+    pushIssue(issues, {
+      id: "rule-scanned-ocr",
+      ruleId: "PDFUA-SCAN-001",
+      standard: "PDF/UA-1",
+      clause: "ISO 14289-1 §7.1 / §7.3",
+      severity: "fail",
+      category: "structure",
+      whatFailed: `Document is a scanned or image-only PDF (${classification.imageXObjectCount} raster /Image XObject(s) across ${metadata.pageCount} page(s) with no extractable text)`,
+      expected: "Searchable text layer with tagged logical structure (/StructTreeRoot) and /Figure /Alt descriptions",
+      fix: "Run OCR to create a real text layer, then tag headings, reading order, and /Alt text in your PDF editor",
+      fixable: false,
+    });
+  }
 
   // 1. Tagged PDF presence (/MarkInfo /Marked true + /StructTreeRoot)
   if (!hasStructTreeRoot || markInfoMarked !== true) {
@@ -907,6 +1124,7 @@ export async function auditPdfBytes(
     screenReaderFlow,
     missingAltFigures,
     pageSizes: pageSizeList,
+    classification,
   };
 }
 
