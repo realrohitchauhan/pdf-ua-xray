@@ -113,22 +113,49 @@ function medianColor(samples: RgbColor[]): RgbColor {
   };
 }
 
+const COMPLEX_BG_VARIANCE_THRESHOLD = 25;
+
+function computeBackgroundVariance(samples: RgbColor[], medianBg: RgbColor): number {
+  if (samples.length === 0) return 0;
+  let total = 0;
+  for (const s of samples) {
+    total += colorDistance(s, medianBg);
+  }
+  return Number((total / samples.length).toFixed(1));
+}
+
+export interface MultiPageContrastInput {
+  pageNumber: number;
+  pageWidthPt: number;
+  pageHeightPt: number;
+  textItems: CanvasTextItem[];
+  getPixelBuffer: () => Promise<{
+    data: Uint8ClampedArray;
+    width: number;
+    height: number;
+  } | null>;
+}
+
+export interface MultiPageContrastResult {
+  issues: AuditIssue[];
+  pagesChecked: number;
+  lowConfidenceCount: number;
+}
+
 /**
- * Samples actual rendered canvas pixels inside each PDF.js text item bounding box
- * to estimate foreground/background luminance contrast against WCAG 2.2 AA.
+ * Samples an RGBA pixel buffer directly (usable in both browser canvas and headless tests)
+ * to evaluate WCAG 2.2 AA contrast and detect high-variance raster/gradient backgrounds.
  */
-export function sampleCanvasContrast(
-  canvas: HTMLCanvasElement,
+export function samplePixelBufferContrast(
+  imageData: Uint8ClampedArray,
+  cw: number,
+  ch: number,
   textItems: CanvasTextItem[],
   pageWidthPt: number,
   pageHeightPt: number,
   pageNumber: number,
 ): AuditIssue[] {
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx || canvas.width === 0 || canvas.height === 0) return [];
-
-  const { width: cw, height: ch } = canvas;
-  const imageData = ctx.getImageData(0, 0, cw, ch).data;
+  if (cw === 0 || ch === 0 || pageWidthPt <= 0 || pageHeightPt <= 0) return [];
 
   const scaleX = cw / pageWidthPt;
   const scaleY = ch / pageHeightPt;
@@ -180,6 +207,8 @@ export function sampleCanvasContrast(
       bgSamples.push(getPixel(imageData, cw, x, py1));
     }
     const bg = medianColor(bgSamples);
+    const bgVariance = computeBackgroundVariance(bgSamples, bg);
+    const isComplexBg = bgVariance > COMPLEX_BG_VARIANCE_THRESHOLD;
 
     // Inside the glyph box, collect the pixels furthest from the background.
     const innerSamples: Array<{ rgb: RgbColor; dist: number }> = [];
@@ -208,7 +237,10 @@ export function sampleCanvasContrast(
     const isBold = fontLower.includes("bold") || fontLower.includes("black");
     const evalResult = evaluateWcagContrast(strokeRgb, bg, fontSizePt, isBold);
 
-    if (!evalResult.passes) {
+    const isBorderlineComplex =
+      evalResult.passes && isComplexBg && evalResult.ratio < evalResult.required + 1.5;
+
+    if (!evalResult.passes || isBorderlineComplex) {
       // Avoid spamming duplicate findings on the same horizontal band.
       const bandKey = `${pageNumber}-${Math.round(y0 / 12)}-${rgbToHex(strokeRgb)}`;
       if (seenBands.has(bandKey)) continue;
@@ -226,16 +258,25 @@ export function sampleCanvasContrast(
       };
 
       const ruleId = "WCAG-CONT-001";
-      const whatFailed = `Low text contrast (${evalResult.ratio}:1) on page ${pageNumber} for "${sample}" (${fgHex} on ${bgHex})`;
+      const confidence: "high" | "low" = isComplexBg ? "low" : "high";
+      const advisory = isComplexBg
+        ? "Text sits over a high-variance raster or gradient background; verify contrast manually."
+        : undefined;
+
+      const whatFailed = !evalResult.passes
+        ? `Low text contrast (${evalResult.ratio}:1) on page ${pageNumber} for "${sample}" (${fgHex} on ${bgHex})${isComplexBg ? " [low confidence: complex background]" : ""}`
+        : `Borderline text contrast (${evalResult.ratio}:1) over complex raster/gradient background on page ${pageNumber} for "${sample}"`;
       const expected = `${evalResult.required}:1 minimum for ${evalResult.isLargeText ? "large" : "normal"} text (~${fontSizePt.toFixed(1)} pt)`;
-      const fix = "Darken the foreground text color or increase background contrast in the source document";
+      const fix = !evalResult.passes
+        ? "Darken the foreground text color or increase background contrast in the source document"
+        : "Verify text legibility manually across the full gradient/image backdrop or add a solid scrim";
 
       issues.push({
         id: `contrast-p${pageNumber}-${issues.length + 1}`,
         ruleId,
         standard: "WCAG 2.2 AA",
         clause: "WCAG 2.2 SC 1.4.3",
-        severity: "fail",
+        severity: evalResult.passes ? "warn" : "fail",
         category: "contrast",
         whatFailed,
         expected,
@@ -252,10 +293,76 @@ export function sampleCanvasContrast(
           fontSizePt: Number(fontSizePt.toFixed(1)),
           isLargeText: evalResult.isLargeText,
           sampleText: sample,
+          confidence,
+          advisory,
+          bgVariance,
         },
       });
     }
   }
 
   return issues;
+}
+
+/**
+ * Samples actual rendered canvas pixels inside each PDF.js text item bounding box
+ * to estimate foreground/background luminance contrast against WCAG 2.2 AA.
+ */
+export function sampleCanvasContrast(
+  canvas: HTMLCanvasElement,
+  textItems: CanvasTextItem[],
+  pageWidthPt: number,
+  pageHeightPt: number,
+  pageNumber: number,
+): AuditIssue[] {
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx || canvas.width === 0 || canvas.height === 0) return [];
+
+  const { width: cw, height: ch } = canvas;
+  const imageData = ctx.getImageData(0, 0, cw, ch).data;
+
+  return samplePixelBufferContrast(
+    imageData,
+    cw,
+    ch,
+    textItems,
+    pageWidthPt,
+    pageHeightPt,
+    pageNumber,
+  );
+}
+
+/**
+ * Runs contrast sampling sequentially across multiple rendered pages without retaining
+ * all page pixel buffers in memory concurrently.
+ */
+export async function sampleMultiPageContrast(
+  pages: MultiPageContrastInput[],
+): Promise<MultiPageContrastResult> {
+  const issues: AuditIssue[] = [];
+  let pagesChecked = 0;
+  let lowConfidenceCount = 0;
+
+  for (const page of pages) {
+    const buffer = await page.getPixelBuffer();
+    if (!buffer) continue;
+    pagesChecked++;
+    const pageIssues = samplePixelBufferContrast(
+      buffer.data,
+      buffer.width,
+      buffer.height,
+      page.textItems,
+      page.pageWidthPt,
+      page.pageHeightPt,
+      page.pageNumber,
+    );
+    for (const issue of pageIssues) {
+      if (issue.contrast?.confidence === "low") {
+        lowConfidenceCount++;
+      }
+      issues.push(issue);
+    }
+  }
+
+  return { issues, pagesChecked, lowConfidenceCount };
 }

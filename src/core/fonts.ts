@@ -55,7 +55,10 @@ function stripSubsetPrefix(baseFont: string): string {
   return baseFont.replace(/^[A-Z]{6}\+/, "");
 }
 
-function descriptorHasFontFile(pdfDoc: PDFDocument, descObj: PDFObject | undefined): boolean {
+function descriptorHasFontFile(
+  pdfDoc: PDFDocument,
+  descObj: PDFObject | undefined,
+): boolean {
   const desc = descObj ? pdfDoc.context.lookup(descObj) : undefined;
   if (!(desc instanceof PDFDict)) return false;
   return Boolean(
@@ -66,7 +69,8 @@ function descriptorHasFontFile(pdfDoc: PDFDocument, descObj: PDFObject | undefin
 }
 
 /**
- * Inspects all /Resources /Font dictionaries across every page in the PDF.
+ * Inspects all /Resources /Font dictionaries across every page in the PDF
+ * for embedded font streams (/FontFile, /FontFile2, /FontFile3) and /ToUnicode CMaps.
  */
 export function inspectDocumentFonts(pdfDoc: PDFDocument): FontAuditEntry[] {
   const entries: FontAuditEntry[] = [];

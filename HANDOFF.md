@@ -126,4 +126,25 @@ This log coordinates work between **Account 1 (`RC`)** and **Account 2 (`DR`)** 
   - `C2` touches only `src/core/*`, `tests/core/*`, `BOARD.md`, and `HANDOFF.md` so it stays conflict-free with open `U1` and `C1` PRs.
 - **Recommended Next Ticket**: `C3` / `U2` (once `C1` and `U1` are merged).
 
+### 2026-12-28 — `C3` (`DR`) — Font Embedding, `/ToUnicode` CMap Audit & Contrast Hardening
+- **Branch / PR**: `dr/c3-next` -> PR pending creation to `main`
+- **Summary**:
+  - Added `src/core/fonts.ts` (`inspectDocumentFonts`) inspecting page `/Resources /Font` dictionaries for embedded glyph streams (`/FontFile`, `/FontFile2`, `/FontFile3`, or `/Type3` `/CharProcs` -> `PDFUA-FONT-001`) and `/ToUnicode` CMap / standard Unicode encoding coverage (`PDFUA-FONT-002`).
+  - Wired `PDFUA-FONT-001` and `PDFUA-FONT-002` into `auditPdfBytes` in `src/core/auditor.ts`.
+  - Extended `ContrastMeta` in `src/core/types.ts` with optional `confidence`, `advisory`, and `bgVariance` fields.
+  - Hardened `src/core/contrast.ts`: extracted `samplePixelBufferContrast`, added background variance detection (`COMPLEX_BG_VARIANCE_THRESHOLD = 25`) emitting `confidence: "low"` advisories (`warn`) on borderline complex raster/gradient backgrounds, and added `sampleMultiPageContrast` for sequential multi-page contrast sweeps.
+  - Added 4 unit tests in `tests/core/c3-fonts-contrast.test.ts` covering embedded vs unembedded fonts, `/ToUnicode` vs `Identity-H` / custom `/Differences`, complex background variance advisories, and multi-page contrast aggregation.
+- **Files Changed**:
+  - `src/core/fonts.ts` — font embedding & `/ToUnicode` CMap inspector.
+  - `src/core/contrast.ts` — pixel-buffer sampler, complex-background variance advisory, and `sampleMultiPageContrast`.
+  - `src/core/types.ts` — optional `confidence`, `advisory`, `bgVariance` on `ContrastMeta`.
+  - `src/core/auditor.ts` — integrated `PDFUA-FONT-001` and `PDFUA-FONT-002`.
+  - `tests/core/c3-fonts-contrast.test.ts` — 4 unit tests for `C3`.
+  - `BOARD.md`, `HANDOFF.md` — ticket status & handoff log.
+- **Verification**:
+  - `npm run verify` -> PASS (`tsc -b`, `eslint .`, `vitest run`: 4 files / 15 tests passed, `vite build`).
+- **Known Gaps / Notes for Next Agent**:
+  - `U3` can now consume `PDFUA-FONT-001`/`PDFUA-FONT-002` and `ContrastMeta.advisory` once `U1` and `C2` PRs are also merged.
+- **Recommended Next Ticket**: `C4` (Browser RAM `150 MB` guard & Web Worker) or `U2` (`InspectorPanel` state refactor).
+
 
