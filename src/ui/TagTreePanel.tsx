@@ -6,6 +6,11 @@ import type { UiStrings } from "@/core/i18n";
 import type { AuditReport, TagNode } from "@/core/types";
 import { cn } from "@/lib/utils";
 import {
+  flattenVisibleTree,
+  resolveActiveTreeId,
+  resolveTreeKeyAction,
+} from "@/ui/treeNav";
+import {
   computeEffectiveCollapsedIds,
   scrollElementIntoViewSafely,
   setTreeNodeCollapsed,
@@ -35,28 +40,41 @@ function nodeStatusBadge(node: TagNode): React.ReactNode {
   return null;
 }
 
+interface TreeRowProps {
+  node: TagNode;
+  depth: number;
+  level: number;
+  posInSet: number;
+  setSize: number;
+  collapsedIds: ReadonlySet<string>;
+  selectedTagId: string | null;
+  activeFocusId: string | null;
+  onToggleExpand: (nodeId: string) => void;
+  onSelectTag: (node: TagNode) => void;
+  onFocusNode: (nodeId: string) => void;
+  onTreeKeyDown: (e: React.KeyboardEvent<HTMLButtonElement>, nodeId: string) => void;
+  registerItemRef: (nodeId: string, el: HTMLButtonElement | null) => void;
+}
+
 function TreeRow({
   node,
   depth,
-  selectedTagId,
+  level,
+  posInSet,
+  setSize,
   collapsedIds,
-  onSelectTag,
+  selectedTagId,
+  activeFocusId,
   onToggleExpand,
-  onSetExpanded,
+  onSelectTag,
+  onFocusNode,
+  onTreeKeyDown,
   registerItemRef,
-}: {
-  node: TagNode;
-  depth: number;
-  selectedTagId: string | null;
-  collapsedIds: Set<string>;
-  onSelectTag: (node: TagNode) => void;
-  onToggleExpand: (nodeId: string) => void;
-  onSetExpanded: (nodeId: string, expanded: boolean) => void;
-  registerItemRef: (nodeId: string, el: HTMLButtonElement | null) => void;
-}) {
+}: TreeRowProps) {
   const hasChildren = node.children.length > 0;
-  const expanded = !collapsedIds.has(node.id);
+  const expanded = hasChildren ? !collapsedIds.has(node.id) : false;
   const isSelected = node.id === selectedTagId;
+  const isFocusable = node.id === activeFocusId;
 
   const itemRef = useCallback(
     (el: HTMLButtonElement | null) => {
@@ -89,13 +107,14 @@ function TreeRow({
         {hasChildren ? (
           <button
             type="button"
-            aria-label={expanded ? `Collapse ${node.type}` : `Expand ${node.type}`}
-            aria-expanded={expanded}
+            tabIndex={-1}
+            aria-hidden="true"
             onClick={(e) => {
               e.stopPropagation();
               onToggleExpand(node.id);
+              onFocusNode(node.id);
             }}
-            className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] hover:bg-[#E2E8F0] text-[#64748B] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+            className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] hover:bg-[#E2E8F0] text-[#64748B] cursor-pointer"
           >
             {expanded ? (
               <ChevronDown className="h-3 w-3" />
@@ -104,7 +123,7 @@ function TreeRow({
             )}
           </button>
         ) : (
-          <span className="inline-block w-4 shrink-0" />
+          <span className="inline-block w-4 shrink-0" aria-hidden="true" />
         )}
 
         <button
@@ -112,18 +131,18 @@ function TreeRow({
           type="button"
           role="treeitem"
           data-tag-id={node.id}
+          tabIndex={isFocusable ? 0 : -1}
           aria-selected={isSelected}
           aria-expanded={hasChildren ? expanded : undefined}
-          onClick={() => onSelectTag(node)}
-          onKeyDown={(e) => {
-            if (hasChildren && e.key === "ArrowRight" && !expanded) {
-              e.preventDefault();
-              onSetExpanded(node.id, true);
-            } else if (hasChildren && e.key === "ArrowLeft" && expanded) {
-              e.preventDefault();
-              onSetExpanded(node.id, false);
-            }
+          aria-level={level}
+          aria-posinset={posInSet}
+          aria-setsize={setSize}
+          onFocus={() => onFocusNode(node.id)}
+          onClick={() => {
+            onFocusNode(node.id);
+            onSelectTag(node);
           }}
+          onKeyDown={(e) => onTreeKeyDown(e, node.id)}
           className="flex flex-1 min-w-0 items-center gap-1.5 py-1 text-left cursor-pointer rounded-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] focus-visible:ring-inset"
         >
           {node.readingOrder !== null && (
@@ -155,16 +174,21 @@ function TreeRow({
 
       {hasChildren && expanded && (
         <ul role="group">
-          {node.children.map((child) => (
+          {node.children.map((child, idx) => (
             <TreeRow
               key={child.id}
               node={child}
               depth={depth + 1}
-              selectedTagId={selectedTagId}
+              level={level + 1}
+              posInSet={idx + 1}
+              setSize={node.children.length}
               collapsedIds={collapsedIds}
-              onSelectTag={onSelectTag}
+              selectedTagId={selectedTagId}
+              activeFocusId={activeFocusId}
               onToggleExpand={onToggleExpand}
-              onSetExpanded={onSetExpanded}
+              onSelectTag={onSelectTag}
+              onFocusNode={onFocusNode}
+              onTreeKeyDown={onTreeKeyDown}
               registerItemRef={registerItemRef}
             />
           ))}
@@ -183,6 +207,13 @@ export function TagTreePanel({
   const [collapseState, setCollapseState] = useState<TreeCollapseState | null>(
     null,
   );
+  const [focusState, setFocusState] = useState<{
+    report: AuditReport | null;
+    focusedId: string | null;
+  }>({
+    report,
+    focusedId: null,
+  });
   const itemRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
 
   const tagTree = useMemo(
@@ -194,23 +225,16 @@ export function TagTreePanel({
     tagTree,
     selectedTagId,
   );
+  const focusedId = focusState.report === report ? focusState.focusedId : null;
 
-  const handleToggleExpand = useCallback(
-    (nodeId: string) => {
-      setCollapseState((prev) =>
-        toggleTreeNodeCollapsed(prev, tagTree, selectedTagId, nodeId),
-      );
-    },
-    [tagTree, selectedTagId],
+  const visibleItems = useMemo(
+    () => flattenVisibleTree(tagTree, collapsedIds),
+    [tagTree, collapsedIds],
   );
 
-  const handleSetExpanded = useCallback(
-    (nodeId: string, expanded: boolean) => {
-      setCollapseState((prev) =>
-        setTreeNodeCollapsed(prev, tagTree, selectedTagId, nodeId, !expanded),
-      );
-    },
-    [tagTree, selectedTagId],
+  const activeFocusId = useMemo(
+    () => resolveActiveTreeId(visibleItems, focusedId, selectedTagId),
+    [visibleItems, focusedId, selectedTagId],
   );
 
   const registerItemRef = useCallback(
@@ -229,8 +253,74 @@ export function TagTreePanel({
     scrollElementIntoViewSafely(itemRefs.current.get(selectedTagId));
   }, [selectedTagId, report]);
 
+  const handleFocusNode = useCallback(
+    (nodeId: string) => {
+      setFocusState({ report, focusedId: nodeId });
+    },
+    [report],
+  );
+
+  const handleToggleExpand = useCallback(
+    (nodeId: string) => {
+      setCollapseState((prev) =>
+        toggleTreeNodeCollapsed(prev, tagTree, selectedTagId, nodeId),
+      );
+    },
+    [tagTree, selectedTagId],
+  );
+
+  const handleTreeKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLButtonElement>, nodeId: string) => {
+      const action = resolveTreeKeyAction(e.key, nodeId, visibleItems, {
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        altKey: e.altKey,
+      });
+
+      if (action.type === "none") return;
+
+      e.preventDefault();
+      switch (action.type) {
+        case "focus":
+          handleFocusNode(action.id);
+          itemRefs.current.get(action.id)?.focus();
+          break;
+        case "expand":
+          setCollapseState((prev) =>
+            setTreeNodeCollapsed(prev, tagTree, selectedTagId, action.id, false),
+          );
+          handleFocusNode(action.id);
+          break;
+        case "collapse":
+          setCollapseState((prev) =>
+            setTreeNodeCollapsed(prev, tagTree, selectedTagId, action.id, true),
+          );
+          handleFocusNode(action.id);
+          break;
+        case "expand-siblings":
+          setCollapseState((prev) => {
+            let next = prev;
+            for (const id of action.ids) {
+              next = setTreeNodeCollapsed(next, tagTree, selectedTagId, id, false);
+            }
+            return next;
+          });
+          handleFocusNode(nodeId);
+          break;
+        case "select":
+          handleFocusNode(action.node.id);
+          onSelectTag(action.node);
+          break;
+      }
+    },
+    [visibleItems, tagTree, selectedTagId, handleFocusNode, onSelectTag],
+  );
+
   return (
-    <aside className="flex flex-col min-h-0 border-r border-[#CBD5E1] bg-white">
+    <aside
+      aria-label={strings.panelTagTree}
+      className="flex flex-col min-h-0 border-r border-[#CBD5E1] bg-white"
+    >
       <div className="flex items-center justify-between border-b border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-[#334155]">
           {strings.panelTagTree}
@@ -247,21 +337,26 @@ export function TagTreePanel({
           <div className="p-4 text-xs text-[#64748B]">{strings.dropHint}</div>
         ) : report.tagTree.length === 0 ? (
           <div className="m-3 rounded-[4px] border border-[#FCA5A5] bg-[#FEF2F2] p-3 text-xs text-[#991B1B] flex items-start gap-2">
-            <FileWarning className="h-4 w-4 shrink-0 mt-0.5" />
+            <FileWarning className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{strings.noTagTree}</span>
           </div>
         ) : (
           <ul role="tree" aria-label={strings.panelTagTree}>
-            {report.tagTree.map((root) => (
+            {report.tagTree.map((root, idx) => (
               <TreeRow
                 key={root.id}
                 node={root}
                 depth={0}
-                selectedTagId={selectedTagId}
+                level={1}
+                posInSet={idx + 1}
+                setSize={report.tagTree.length}
                 collapsedIds={collapsedIds}
-                onSelectTag={onSelectTag}
+                selectedTagId={selectedTagId}
+                activeFocusId={activeFocusId}
                 onToggleExpand={handleToggleExpand}
-                onSetExpanded={handleSetExpanded}
+                onSelectTag={onSelectTag}
+                onFocusNode={handleFocusNode}
+                onTreeKeyDown={handleTreeKeyDown}
                 registerItemRef={registerItemRef}
               />
             ))}

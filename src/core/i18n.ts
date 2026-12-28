@@ -81,6 +81,17 @@ export interface UiStrings {
   fontStdEncoding: string;
   fontUnicodeMissing: string;
   contrastAdvisoryLabel: string;
+  skipToWorkbench: string;
+  panelInspector: string;
+  noMatchingIssues: string;
+  issuesShownLabel: string;
+  auditCompletePrefix: string;
+  quickFixCompletePrefix: string;
+  actionErrorPrefix: string;
+  toolbarLabel: string;
+  footerLabel: string;
+  inspectorTabsLabel: string;
+  filterSeverityLabel: string;
 }
 
 const EN: UiStrings = {
@@ -170,6 +181,17 @@ const EN: UiStrings = {
   fontStdEncoding: "Std Encoding",
   fontUnicodeMissing: "Unmapped",
   contrastAdvisoryLabel: "Low confidence",
+  skipToWorkbench: "Skip to preflight workbench",
+  panelInspector: "Inspector Panel",
+  noMatchingIssues: "No issues match the current filter.",
+  issuesShownLabel: "matching issues",
+  auditCompletePrefix: "Audit complete",
+  quickFixCompletePrefix: "Quick-Fix applied and re-audited",
+  actionErrorPrefix: "Error",
+  toolbarLabel: "Preflight toolbar",
+  footerLabel: "Workbench status",
+  inspectorTabsLabel: "Inspector views",
+  filterSeverityLabel: "Filter by severity",
 };
 
 const DE: UiStrings = {
@@ -242,6 +264,17 @@ const DE: UiStrings = {
   fontStdEncoding: "Std-Kodierung",
   fontUnicodeMissing: "Nicht zugeordnet",
   contrastAdvisoryLabel: "Geringe Sicherheit",
+  skipToWorkbench: "Direkt zum Preflight-Arbeitsbereich",
+  panelInspector: "Inspektor-Panel",
+  noMatchingIssues: "Keine Prüfergebnisse entsprechen dem aktuellen Filter.",
+  issuesShownLabel: "passende Ergebnisse",
+  auditCompletePrefix: "Prüfung abgeschlossen",
+  quickFixCompletePrefix: "Schnellkorrektur angewendet und neu geprüft",
+  actionErrorPrefix: "Fehler",
+  toolbarLabel: "Preflight-Werkzeugleiste",
+  footerLabel: "Arbeitsbereich-Status",
+  inspectorTabsLabel: "Inspektor-Ansichten",
+  filterSeverityLabel: "Nach Schweregrad filtern",
 };
 
 const FR: UiStrings = {
@@ -314,6 +347,17 @@ const FR: UiStrings = {
   fontStdEncoding: "Encodage Std",
   fontUnicodeMissing: "Non mappée",
   contrastAdvisoryLabel: "Fiabilité faible",
+  skipToWorkbench: "Aller à l’espace de préflight",
+  panelInspector: "Panneau d’inspection",
+  noMatchingIssues: "Aucune anomalie ne correspond au filtre actuel.",
+  issuesShownLabel: "anomalies correspondantes",
+  auditCompletePrefix: "Audit terminé",
+  quickFixCompletePrefix: "Correction rapide appliquée et ré-auditée",
+  actionErrorPrefix: "Erreur",
+  toolbarLabel: "Barre d’outils préflight",
+  footerLabel: "État de l’espace de travail",
+  inspectorTabsLabel: "Vues d’inspection",
+  filterSeverityLabel: "Filtrer par sévérité",
 };
 
 const ES: UiStrings = {
@@ -386,6 +430,17 @@ const ES: UiStrings = {
   fontStdEncoding: "Codif. Std",
   fontUnicodeMissing: "Sin mapa",
   contrastAdvisoryLabel: "Confianza baja",
+  skipToWorkbench: "Ir al espacio de preflight",
+  panelInspector: "Panel de inspección",
+  noMatchingIssues: "Ninguna incidencia coincide con el filtro actual.",
+  issuesShownLabel: "incidencias coincidentes",
+  auditCompletePrefix: "Auditoría completada",
+  quickFixCompletePrefix: "Corrección rápida aplicada y re-auditada",
+  actionErrorPrefix: "Error",
+  toolbarLabel: "Barra de herramientas de preflight",
+  footerLabel: "Estado del espacio de trabajo",
+  inspectorTabsLabel: "Vistas de inspección",
+  filterSeverityLabel: "Filtrar por severidad",
 };
 
 export const UI_STRINGS: Record<Locale, UiStrings> = {

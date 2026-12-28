@@ -68,14 +68,19 @@ export class ErrorBoundary extends React.Component<
 
     return (
       <div className="min-h-screen w-full bg-[#F1F5F9] flex items-center justify-center p-6">
-        <div className="w-full max-w-xl rounded-[6px] border border-[#CBD5E1] bg-white p-6">
+        <div
+          role="alert"
+          aria-labelledby="workbench-error-title"
+          aria-describedby="workbench-error-desc"
+          className="w-full max-w-xl rounded-[6px] border border-[#CBD5E1] bg-white p-6"
+        >
           <div className="flex items-start gap-3">
-            <AlertTriangle className="h-5 w-5 text-[#DC2626] shrink-0 mt-0.5" />
+            <AlertTriangle className="h-5 w-5 text-[#DC2626] shrink-0 mt-0.5" aria-hidden="true" />
             <div className="min-w-0 flex-1">
-              <h1 className="text-base font-semibold text-[#0F172A]">
+              <h1 id="workbench-error-title" className="text-base font-semibold text-[#0F172A]">
                 Workbench runtime error
               </h1>
-              <p className="mt-1 text-xs text-[#475569]">
+              <p id="workbench-error-desc" className="mt-1 text-xs text-[#475569]">
                 An unexpected error interrupted local PDF inspection. Copy the
                 error details below and submit an issue if reproducible.
               </p>

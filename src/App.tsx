@@ -33,6 +33,10 @@ import type {
 } from "@/core/types";
 import { cn, formatBytes } from "@/lib/utils";
 import { EdgeCaseBanner, HighMemoryGuardBanner } from "@/ui/EdgeCaseBanner";
+import {
+  formatActionErrorAnnouncement,
+  formatAuditAnnouncement,
+} from "@/ui/announcements";
 import { InspectorPanel } from "@/ui/InspectorPanel";
 import {
   buildSelectionForFigureFocus,
@@ -84,10 +88,20 @@ export function App() {
   const [pendingLargeFile, setPendingLargeFile] = useState<PendingLargeFile | null>(
     null,
   );
+  const [liveMessage, setLiveMessage] = useState("");
+  const [alertMessage, setAlertMessage] = useState("");
+
+  // Keep latest localized strings accessible inside stable callbacks without re-triggering initial sample load.
+  const stringsRef = useRef(strings);
+  useEffect(() => {
+    stringsRef.current = strings;
+  }, [strings]);
 
   const loadPdfBytes = useCallback(
     async (bytes: Uint8Array, name: string, markPatched = false) => {
       setIsAuditing(true);
+      setAlertMessage("");
+      setLiveMessage(stringsRef.current.auditingStatus);
       try {
         const result = await auditPdfInWorker(bytes, name);
         setPdfBytes(bytes);
@@ -97,6 +111,15 @@ export function App() {
         setSelectedTagId(null);
         setSelectedIssueId(null);
         setIsPatched(markPatched);
+        setLiveMessage(
+          formatAuditAnnouncement(result, stringsRef.current, {
+            isPatched: markPatched,
+          }),
+        );
+      } catch (err) {
+        setAlertMessage(
+          formatActionErrorAnnouncement(err, stringsRef.current.actionErrorPrefix),
+        );
       } finally {
         setIsAuditing(false);
       }
@@ -217,12 +240,17 @@ export function App() {
     async (payload: QuickFixPayload) => {
       if (!pdfBytes || !isQuickFixSupported(report)) return;
       setIsPatching(true);
+      setAlertMessage("");
       try {
         const patched = await applyQuickFixInWorker(pdfBytes, payload);
         const patchedName = fileName.endsWith("-patched.pdf")
           ? fileName
           : fileName.replace(/\.pdf$/i, "") + "-patched.pdf";
         await loadPdfBytes(patched, patchedName, true);
+      } catch (err) {
+        setAlertMessage(
+          formatActionErrorAnnouncement(err, stringsRef.current.actionErrorPrefix),
+        );
       } finally {
         setIsPatching(false);
       }
@@ -260,8 +288,14 @@ export function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setActiveTab("issues");
-        window.requestAnimationFrame(() => {
+        const focusSearch = () => {
           document.getElementById("issue-search-input")?.focus();
+        };
+        window.requestAnimationFrame(() => {
+          focusSearch();
+          if (document.activeElement?.id !== "issue-search-input") {
+            window.requestAnimationFrame(focusSearch);
+          }
         });
         return;
       }
@@ -297,9 +331,38 @@ export function App() {
         }
       }}
     >
+      {/* Skip link for keyboard navigation */}
+      <a
+        href="#workbench-main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded-[4px] focus:border focus:border-[#0F766E] focus:bg-white focus:px-3 focus:py-1.5 focus:text-xs focus:font-medium focus:text-[#0F766E] focus:outline-none focus:ring-2 focus:ring-[#0F766E]"
+      >
+        {strings.skipToWorkbench}
+      </a>
+
+      {/* Accessible live regions for audit completion, Quick-Fix re-audit, and errors */}
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className="sr-only"
+      >
+        {liveMessage}
+      </div>
+      <div
+        role="alert"
+        aria-live="assertive"
+        aria-atomic="true"
+        className="sr-only"
+      >
+        {alertMessage}
+      </div>
+
       {/* Drag overlay */}
       {isDragging && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/25 p-6 pointer-events-none">
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/25 p-6 pointer-events-none"
+        >
           <div className="rounded-[6px] border-2 border-dashed border-[#0F766E] bg-white px-8 py-6 text-center">
             <Upload className="mx-auto h-6 w-6 text-[#0F766E]" />
             <p className="mt-2 text-sm font-semibold text-[#0F172A]">
@@ -310,17 +373,20 @@ export function App() {
       )}
 
       {/* Top Preflight Toolbar */}
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#CBD5E1] bg-white px-3 py-2 shrink-0">
+      <header
+        aria-label={strings.toolbarLabel}
+        className="flex flex-wrap items-center justify-between gap-2 border-b border-[#CBD5E1] bg-white px-3 py-2 shrink-0"
+      >
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="flex h-7 w-7 items-center justify-center rounded-[4px] border border-[#334155] bg-[#334155] text-white shrink-0">
-            <ScanSearch className="h-4 w-4" />
+            <ScanSearch className="h-4 w-4" aria-hidden="true" />
           </div>
           <div className="flex items-center gap-2 min-w-0">
             <h1 className="text-sm font-semibold tracking-tight text-[#0F172A] whitespace-nowrap">
               {strings.appTitle}
             </h1>
             <Badge variant="pass" className="hidden sm:inline-flex items-center gap-1 normal-case tracking-normal font-sans font-medium">
-              <Lock className="h-2.5 w-2.5" />
+              <Lock className="h-2.5 w-2.5" aria-hidden="true" />
               {strings.localBadge}
             </Badge>
             {report && (
@@ -336,6 +402,8 @@ export function App() {
             ref={fileInputRef}
             type="file"
             accept="application/pdf,.pdf"
+            tabIndex={-1}
+            aria-hidden="true"
             className="hidden"
             onChange={(e) => {
               void handleFileSelected(e.target.files?.[0]);
@@ -449,7 +517,12 @@ export function App() {
       )}
 
       {/* Main 3-Pane Preflight Workbench */}
-      <main className="grid flex-1 min-h-0 grid-cols-1 lg:grid-cols-[270px_minmax(0,1fr)_370px] lg:overflow-hidden">
+      <main
+        id="workbench-main"
+        tabIndex={-1}
+        aria-busy={isAuditing || isPatching}
+        className="grid flex-1 min-h-0 grid-cols-1 lg:grid-cols-[270px_minmax(0,1fr)_370px] lg:overflow-hidden focus:outline-none"
+      >
         <TagTreePanel
           report={report}
           strings={strings}
@@ -488,7 +561,10 @@ export function App() {
       </main>
 
       {/* Status Footer */}
-      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[#CBD5E1] bg-white px-3 py-1.5 text-[11px] text-[#475569] shrink-0">
+      <footer
+        aria-label={strings.footerLabel}
+        className="flex flex-wrap items-center justify-between gap-2 border-t border-[#CBD5E1] bg-white px-3 py-1.5 text-[11px] text-[#475569] shrink-0"
+      >
         <div className="flex items-center gap-3 font-mono text-[10px]">
           <span>{isAuditing ? strings.auditingStatus : strings.footerLocal}</span>
           <span className="hidden sm:inline text-[#94A3B8]">
