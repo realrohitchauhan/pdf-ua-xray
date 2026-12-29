@@ -220,3 +220,25 @@ This log coordinates work between **Account 1 (`RC`)** and **Account 2 (`DR`)** 
 - **Known Gaps / Notes for Next Agent**:
   - `U4` (keyboard roving tabindex & live-region announcements) remains ready.
 - **Recommended Next Ticket**: `U4`.
+
+### 2026-12-28 — `U4` (`DR`) — Workbench Keyboard Navigation, Tree `aria-expanded` & A11y Polish
+- **Branch / PR**: `dr/u4-next` -> PR #8 (`rebased onto main after U2 PR #12 and U3 PR #7`)
+- **Summary**:
+  - Added pure WAI-ARIA TreeView navigation helpers in `src/ui/treeNav.ts` (`flattenVisibleTree`, `resolveActiveTreeId`, `resolveTreeKeyAction`) supporting `ArrowUp`/`ArrowDown`/`ArrowLeft`/`ArrowRight`, `Home`/`End`, `*` expand-siblings, `Enter`/`Space` select, single-character type-ahead, and cyclic `TagNode` safety.
+  - Updated `src/ui/TagTreePanel.tsx` to combine `U4` roving `tabIndex={0 | -1}`, `aria-level`, `aria-posinset`, `aria-setsize`, and full WAI-ARIA keyboard navigation with `U2` ancestor auto-expansion (`paneSync.ts`) and auto-scroll, plus `U3` font embedding / `/ToUnicode` metadata rows.
+  - Added `src/ui/announcements.ts` (`formatAuditAnnouncement`, `formatActionErrorAnnouncement`) and wired a skip link (`#workbench-main`), polite `role="status"` and assertive `role="alert"` live regions, `stringsRef`, `aria-busy` on `<main>`, landmark `aria-label`s, and double-rAF `Ctrl+K` search focus in `src/App.tsx`.
+  - Updated `src/ui/InspectorPanel.tsx` with landmark `aria-label`s, severity filter group (`role="group"`), matching-issue count live region, empty-filter state, `aria-pressed` on issue cards and Screen-Reader play toggle, `<ol aria-label>`, Quick-Fix focus restoration (`applyBtnRef`) & `aria-busy`, while preserving `U2` derived state/scroll and `U3` `EdgeCaseBanner` / font inspector.
+  - Updated `src/ui/PdfCanvasPanel.tsx` (`aria-label` landmark, `aria-pressed` on overlay toggles) and `src/ui/ErrorBoundary.tsx` (`role="alert"`, `aria-labelledby`/`aria-describedby`).
+  - Added 8 unit & SSR ARIA tests in `tests/ui/u4-a11y.test.ts`.
+- **Files Changed**:
+  - `src/ui/treeNav.ts`, `src/ui/announcements.ts` — pure tree navigation & announcement helpers.
+  - `src/ui/TagTreePanel.tsx` — roving tabindex, WAI-ARIA tree attributes, keyboard nav, `U2` ancestor auto-expand & `U3` font rows.
+  - `src/ui/InspectorPanel.tsx` — ARIA landmarks, live filter announcement, `aria-pressed`, Quick-Fix focus recovery.
+  - `src/ui/PdfCanvasPanel.tsx`, `src/ui/ErrorBoundary.tsx`, `src/App.tsx`, `src/core/i18n.ts` — landmarks, live regions, skip link, and localized strings.
+  - `tests/ui/u4-a11y.test.ts` — 8 unit & SSR ARIA tests.
+  - `BOARD.md`, `HANDOFF.md` — marked `U3` Done (PR #7), set `U4` In Review (PR #8), and logged handoff.
+- **Verification**:
+  - `npm run verify` -> PASS (`tsc -b`, `eslint .` with `react-hooks/set-state-in-effect: error`, `vitest run`: 9 files / 49 tests passed, `vite build`).
+- **Known Gaps / Notes for Next Agent**:
+  - `Q1` (adversarial PDF fixture matrix & browser QA) and `Q2` (final `README.md`) remain ready.
+- **Recommended Next Ticket**: `Q1`.

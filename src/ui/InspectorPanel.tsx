@@ -91,6 +91,19 @@ export function InspectorPanel({
   // Derived Screen-Reader playback/selection state synced with selectedTagId.
   const srDisplay = resolveScreenReaderDisplay(report, srState, selectedTagId);
 
+  const applyBtnRef = useRef<HTMLButtonElement | null>(null);
+  const wasPatchingRef = useRef(false);
+
+  useEffect(() => {
+    // Re-focus the Quick-Fix submit button when it re-enables if focus dropped to document.body.
+    if (wasPatchingRef.current && !isPatching) {
+      if (document.activeElement === document.body) {
+        applyBtnRef.current?.focus();
+      }
+    }
+    wasPatchingRef.current = isPatching;
+  }, [isPatching]);
+
   useEffect(() => {
     if (!srDisplay.playing || !report) return;
     const flow = report.screenReaderFlow;
@@ -184,7 +197,10 @@ export function InspectorPanel({
   };
 
   return (
-    <aside className="flex flex-col min-h-0 border-l border-[#CBD5E1] bg-white">
+    <aside
+      aria-label={strings.panelInspector}
+      className="flex flex-col min-h-0 border-l border-[#CBD5E1] bg-white"
+    >
       {/* Compact Score Summary Strip */}
       {report && (
         <div className="border-b border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2.5">
@@ -249,9 +265,9 @@ export function InspectorPanel({
         onValueChange={onTabChange}
         className="flex flex-col flex-1 min-h-0"
       >
-        <TabsList>
+        <TabsList aria-label={strings.inspectorTabsLabel}>
           <TabsTrigger value="issues">
-            <ListChecks className="h-3.5 w-3.5" />
+            <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
             {strings.tabIssues}
             {report && report.summary.fail > 0 && (
               <span className="ml-0.5 rounded-[3px] bg-[#DC2626] px-1 font-mono text-[9px] text-white tabular-nums">
@@ -260,11 +276,11 @@ export function InspectorPanel({
             )}
           </TabsTrigger>
           <TabsTrigger value="screen-reader">
-            <Volume2 className="h-3.5 w-3.5" />
+            <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
             {strings.tabScreenReader}
           </TabsTrigger>
           <TabsTrigger value="quick-fix">
-            <Wrench className="h-3.5 w-3.5" />
+            <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
             {strings.tabQuickFix}
           </TabsTrigger>
         </TabsList>
@@ -295,7 +311,11 @@ export function InspectorPanel({
               aria-label="Filter audit issues"
               className="h-7 text-[11px]"
             />
-            <div className="flex items-center gap-1 flex-wrap">
+            <div
+              role="group"
+              aria-label={strings.filterSeverityLabel}
+              className="flex items-center gap-1 flex-wrap"
+            >
               {(["all", "fail", "warn", "pass"] as const).map((key) => {
                 const label =
                   key === "all"
@@ -331,36 +351,45 @@ export function InspectorPanel({
                 );
               })}
             </div>
+            <div aria-live="polite" aria-atomic="true" className="sr-only">
+              {filteredIssues.length} {strings.issuesShownLabel}
+            </div>
           </div>
 
           <div className="space-y-2">
-            {filteredIssues.map((issue) => {
-              const isSelected = issue.id === selectedIssueId;
-              return (
-                <button
-                  key={issue.id}
-                  ref={(el) => {
-                    if (el) {
-                      issueRefs.current.set(issue.id, el);
-                    } else {
-                      issueRefs.current.delete(issue.id);
-                    }
-                  }}
-                  type="button"
-                  data-issue-id={issue.id}
-                  aria-current={isSelected ? "true" : undefined}
-                  onClick={() => onSelectIssue(issue)}
-                  className={cn(
-                    "w-full rounded-[4px] border p-2.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]",
-                    isSelected
-                      ? "border-[#0F766E] bg-[#F0FDFA] ring-1 ring-inset ring-[#0F766E]"
-                      : issue.severity === "fail"
-                        ? "border-[#FCA5A5] bg-[#FEF2F2]/60 hover:bg-[#FEF2F2]"
-                        : issue.severity === "warn"
-                          ? "border-[#FCD34D] bg-[#FFFBEB]/60 hover:bg-[#FFFBEB]"
-                          : "border-[#E2E8F0] bg-white hover:bg-[#F8FAFC]",
-                  )}
-                >
+            {filteredIssues.length === 0 ? (
+              <p className="rounded-[4px] border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-[11px] text-[#475569]">
+                {strings.noMatchingIssues}
+              </p>
+            ) : (
+              filteredIssues.map((issue) => {
+                const isSelected = issue.id === selectedIssueId;
+                return (
+                  <button
+                    key={issue.id}
+                    ref={(el) => {
+                      if (el) {
+                        issueRefs.current.set(issue.id, el);
+                      } else {
+                        issueRefs.current.delete(issue.id);
+                      }
+                    }}
+                    type="button"
+                    data-issue-id={issue.id}
+                    aria-current={isSelected ? "true" : undefined}
+                    aria-pressed={isSelected}
+                    onClick={() => onSelectIssue(issue)}
+                    className={cn(
+                      "w-full rounded-[4px] border p-2.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]",
+                      isSelected
+                        ? "border-[#0F766E] bg-[#F0FDFA] ring-1 ring-inset ring-[#0F766E]"
+                        : issue.severity === "fail"
+                          ? "border-[#FCA5A5] bg-[#FEF2F2]/60 hover:bg-[#FEF2F2]"
+                          : issue.severity === "warn"
+                            ? "border-[#FCD34D] bg-[#FFFBEB]/60 hover:bg-[#FFFBEB]"
+                            : "border-[#E2E8F0] bg-white hover:bg-[#F8FAFC]",
+                    )}
+                  >
                   <div className="flex items-center justify-between gap-1.5 mb-1">
                     <div className="flex items-center gap-1.5">
                       <Badge
@@ -432,9 +461,10 @@ export function InspectorPanel({
                       Fixable in Quick-Fix tab
                     </div>
                   )}
-                </button>
-              );
-            })}
+                    </button>
+                  );
+                })
+            )}
           </div>
 
           {report && (
@@ -517,6 +547,7 @@ export function InspectorPanel({
             <Button
               variant={srDisplay.playing ? "destructive" : "outline"}
               size="sm"
+              aria-pressed={srDisplay.playing}
               onClick={() => {
                 if (!report) return;
                 if (srDisplay.playing) {
@@ -539,9 +570,9 @@ export function InspectorPanel({
               disabled={!report || report.screenReaderFlow.length === 0}
             >
               {srDisplay.playing ? (
-                <Square className="h-3 w-3" />
+                <Square className="h-3 w-3" aria-hidden="true" />
               ) : (
-                <Play className="h-3 w-3" />
+                <Play className="h-3 w-3" aria-hidden="true" />
               )}
               {srDisplay.playing ? strings.srStop : strings.srPlay}
             </Button>
@@ -549,11 +580,14 @@ export function InspectorPanel({
 
           {!report || report.screenReaderFlow.length === 0 ? (
             <div className="rounded-[4px] border border-[#FCD34D] bg-[#FFFBEB] p-3 text-xs text-[#92400E] flex items-start gap-2">
-              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{strings.srEmpty}</span>
             </div>
           ) : (
-            <ol className="rounded-[4px] border border-[#CBD5E1] bg-[#F8FAFC] divide-y divide-[#E2E8F0]">
+            <ol
+              aria-label={strings.srHeading}
+              className="rounded-[4px] border border-[#CBD5E1] bg-[#F8FAFC] divide-y divide-[#E2E8F0]"
+            >
               {report.screenReaderFlow.map((item, idx) => {
                 const isActive = srDisplay.activeIdx === idx;
                 return (
@@ -701,7 +735,11 @@ export function InspectorPanel({
                   placeholder="en-US"
                   className="font-mono"
                 />
-                <div className="flex flex-wrap gap-1 pt-0.5">
+                <div
+                  role="group"
+                  aria-label="Language presets"
+                  className="flex flex-wrap gap-1 pt-0.5"
+                >
                   {LANG_PRESETS.map((preset) => (
                     <button
                       key={preset}
@@ -799,11 +837,13 @@ export function InspectorPanel({
 
           <div className="flex flex-col gap-2 pt-1">
             <Button
+              ref={applyBtnRef}
               variant="default"
+              aria-busy={isPatching}
               onClick={() => void handleSubmitQuickFix()}
               disabled={!quickFixAllowed || isPatching}
             >
-              <Wrench className="h-3.5 w-3.5" />
+              <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
               {isPatching ? "Patching..." : strings.btnApplyReaudit}
             </Button>
             <Button
@@ -811,7 +851,7 @@ export function InspectorPanel({
               onClick={onDownloadPatched}
               disabled={!quickFixAllowed}
             >
-              <Download className="h-3.5 w-3.5" />
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
               {strings.btnDownloadPatched}
             </Button>
           </div>
