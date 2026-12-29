@@ -171,4 +171,30 @@ This log coordinates work between **Account 1 (`RC`)** and **Account 2 (`DR`)** 
   - `U2` (`InspectorPanel` `useEffect` refactor & synced 3-pane highlighting), `U3` (edge-case diagnostics UI & font/Unicode inspector), and `U4` (keyboard roving tabindex & live-region announcements) remain ready.
 - **Recommended Next Ticket**: `U2` or `U3`.
 
+### 2026-12-29 — `U2` (`DR`) — `InspectorPanel` State Refactor & Synced 3-Pane Highlighting
+- **Branch / PR**: `dr/u2-next` -> PR pending creation to `main`
+- **Summary**:
+  - Added pure derived Quick-Fix form and Screen-Reader playback helpers in `src/ui/inspectorState.ts` so `InspectorPanel.tsx` derives form defaults from `report.metadata`, preserves user edits across `mergeContrastFindings`, resets cleanly on new document/re-audit loads, and steps screen-reader playback via `setTimeout` without synchronous `setState` in `useEffect`.
+  - Removed the temporary `"react-hooks/set-state-in-effect": "off"` override in `eslint.config.js` (now enforced as `"error"`), and eliminated the synchronous `setLoadedDoc(null)` call inside `PdfCanvasPanel.tsx`'s load `useEffect` (deriving `activeDoc`, `activePageDims`, and `activeRenderError` from `pdfBytes`).
+  - Added pure 3-pane selection sync, tree ancestor auto-expansion, and safe `scrollIntoView` helpers in `src/ui/paneSync.ts`.
+  - Wired bidirectional 3-pane highlighting and `scrollIntoView({ block: "nearest", inline: "nearest" })` across `TagTreePanel.tsx` (auto-expanding collapsed ancestor nodes when `selectedTagId` targets a descendant), `PdfCanvasPanel.tsx` (scrolling active fail/reading-order overlays once page dimensions resolve), and `InspectorPanel.tsx` (scrolling selected issues, active/stepped Screen-Reader items as keyboard-accessible `<button>` rows, and focused Quick-Fix `/Figure` alt-text inputs).
+  - Updated `src/App.tsx` selection handlers so tags, issues (clearing stale `selectedTagId` on document/contrast issues), Screen-Reader rows/playback, and Quick-Fix `/Figure` inputs stay synchronized across all 3 panes while preserving `U1` (`#0F766E`, mobile 375px layout, `Esc`/`Ctrl+K`, `role="tree"` ARIA) and `C1`–`C4` (`150 MB` guard, Web Worker flow).
+  - Added 6 unit tests in `tests/ui/u2-sync-state.test.ts` covering derived Quick-Fix draft persistence/reset, Screen-Reader playback & tag sync, ancestor auto-expansion, safe `scrollIntoView` fallback, cross-pane selection payloads, and React SSR markup verification.
+- **Files Changed**:
+  - `eslint.config.js` — enforced `"react-hooks/set-state-in-effect": "error"`.
+  - `src/ui/inspectorState.ts` — pure Quick-Fix form and Screen-Reader playback state helpers.
+  - `src/ui/paneSync.ts` — 3-pane sync, ancestor auto-expansion, and safe `scrollIntoView` helpers.
+  - `src/ui/InspectorPanel.tsx` — derived form/playback state, keyboard-accessible Screen-Reader rows, and 3-tab auto-scroll.
+  - `src/ui/TagTreePanel.tsx` — lifted collapse state for ancestor auto-expansion and auto-scroll on `selectedTagId`.
+  - `src/ui/PdfCanvasPanel.tsx` — derived doc/page/error guards without `set-state-in-effect` and overlay auto-scroll.
+  - `src/App.tsx` — wired 3-pane selection handlers across tree, canvas, screen reader, and Quick-Fix alt inputs.
+  - `tests/ui/u2-sync-state.test.ts` — 6 unit tests for `U2`.
+  - `BOARD.md`, `HANDOFF.md` — marked `C4` Done (PR #6), set `U2` In Review (`dr/u2-next`), and logged handoff.
+- **Verification**:
+  - `npm run verify` -> PASS (`tsc -b`, `eslint .` with `react-hooks/set-state-in-effect: error`, `vitest run`: 7 files / 36 tests passed, `vite build`).
+- **Known Gaps / Notes for Next Agent**:
+  - `U3` (edge-case diagnostics UI & font/Unicode inspector views) and `U4` (roving arrow-key navigation across `TagTreePanel` items & live-region announcements) remain open.
+- **Recommended Next Ticket**: `U3` or `U4`.
+
+
 

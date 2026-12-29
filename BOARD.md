@@ -19,9 +19,9 @@ The tickets below reconcile `T0` tooling/docs on top of `main` and break down th
 | **`C1`** | [x] Encrypted, Scanned & Malformed PDF Edge-Case Classifier | `DR` | Done | `dr/c1-pdf-inspector` (PR #2) |
 | **`C2`** | [x] MCID/Page Reading Order Mapping, `/Tabs /S`, List & Table Scope Checks | `DR` | Done | `dr/c2-deep-checks` (PR #4) |
 | **`C3`** | [x] Font Embedding, `/ToUnicode` CMap Audit & Contrast Hardening | `DR` | Done | `dr/c3-next` (PR #5) |
-| **`C4`** | [x] Browser RAM Boundaries (`150 MB` Guard), Buffer Reuse & Web Worker | `DR` | In Review | `dr/c4-next` |
+| **`C4`** | [x] Browser RAM Boundaries (`150 MB` Guard), Buffer Reuse & Web Worker | `DR` | Done | `dr/c4-next` (PR #6) |
 | **`U1`** | [x] Industrial Teal (`#0F766E`) Accent Alignment, Mobile & A11y Polish | `DR` | Done | `dr/u1-ui-craft-a11y` (PR #3) |
-| **`U2`** | `InspectorPanel` State Refactor & Synced 3-Pane Highlighting | Unassigned | Ready | — |
+| **`U2`** | [x] `InspectorPanel` State Refactor & Synced 3-Pane Highlighting | `DR` | In Review | `dr/u2-next` |
 | **`U3`** | Edge-Case Diagnostics UI & Font/Unicode Inspector Views | Unassigned | Blocked by `C3` | — |
 | **`U4`** | Workbench Keyboard Navigation, Tree `aria-expanded` & A11y Polish | Unassigned | Ready | — |
 | **`Q1`** | Adversarial PDF Fixture Matrix & Browser UI Verification | Unassigned | Blocked by `C1`–`C4`, `U1`–`U4` | — |
