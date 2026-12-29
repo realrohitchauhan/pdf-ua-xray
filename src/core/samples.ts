@@ -758,3 +758,295 @@ export const SAMPLE_PDFS: SamplePdfDescriptor[] = [
     build: buildBrokenInvoiceSamplePdf,
   },
 ];
+
+export const DEMO_UBL_21_INVOICE_XML = `<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+  xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+  xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0</cbc:CustomizationID>
+  <cbc:ID>DEMO-UBL-2026-1001</cbc:ID>
+  <cbc:IssueDate>2026-12-15</cbc:IssueDate>
+  <cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>
+  <cbc:Note>DEMO SAMPLE — Fictional UBL 2.1 Invoice for client-side preflight testing</cbc:Note>
+  <cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>
+  <cac:AccountingSupplierParty>
+    <cac:Party>
+      <cac:PartyLegalEntity>
+        <cbc:RegistrationName>Nordic Timber &amp; Logistics AB (DEMO)</cbc:RegistrationName>
+      </cac:PartyLegalEntity>
+      <cac:PartyTaxScheme>
+        <cbc:CompanyID>SE556012345601</cbc:CompanyID>
+      </cac:PartyTaxScheme>
+    </cac:Party>
+  </cac:AccountingSupplierParty>
+  <cac:AccountingCustomerParty>
+    <cac:Party>
+      <cac:PartyLegalEntity>
+        <cbc:RegistrationName>Bavaria Retail GmbH (DEMO)</cbc:RegistrationName>
+      </cac:PartyLegalEntity>
+      <cac:PartyTaxScheme>
+        <cbc:CompanyID>DE123456789</cbc:CompanyID>
+      </cac:PartyTaxScheme>
+    </cac:Party>
+  </cac:AccountingCustomerParty>
+  <cac:TaxTotal>
+    <cbc:TaxAmount currencyID="EUR">380.00</cbc:TaxAmount>
+  </cac:TaxTotal>
+  <cac:LegalMonetaryTotal>
+    <cbc:LineExtensionAmount currencyID="EUR">2000.00</cbc:LineExtensionAmount>
+    <cbc:TaxExclusiveAmount currencyID="EUR">2000.00</cbc:TaxExclusiveAmount>
+    <cbc:TaxInclusiveAmount currencyID="EUR">2380.00</cbc:TaxInclusiveAmount>
+    <cbc:PayableAmount currencyID="EUR">2380.00</cbc:PayableAmount>
+  </cac:LegalMonetaryTotal>
+</Invoice>`;
+
+export const DEMO_CII_INVOICE_XML = `<?xml version="1.0" encoding="UTF-8"?>
+<rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"
+  xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"
+  xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100">
+  <rsm:ExchangedDocument>
+    <ram:ID>DEMO-CII-2026-2002</ram:ID>
+    <ram:TypeCode>380</ram:TypeCode>
+    <ram:IssueDateTime>
+      <udt:DateTimeString format="102">20261218</udt:DateTimeString>
+    </ram:IssueDateTime>
+    <ram:IncludedNote>
+      <ram:Content>DEMO SAMPLE — Fictional UN/CEFACT CII Invoice</ram:Content>
+    </ram:IncludedNote>
+  </rsm:ExchangedDocument>
+  <rsm:SupplyChainTradeTransaction>
+    <ram:ApplicableHeaderTradeAgreement>
+      <ram:SellerTradeParty>
+        <ram:Name>Atelier Lumiere SARL (DEMO)</ram:Name>
+        <ram:SpecifiedTaxRegistration>
+          <ram:ID schemeID="VA">FR12345678901</ram:ID>
+        </ram:SpecifiedTaxRegistration>
+      </ram:SellerTradeParty>
+      <ram:BuyerTradeParty>
+        <ram:Name>Iberia Tech S.L. (DEMO)</ram:Name>
+        <ram:SpecifiedTaxRegistration>
+          <ram:ID schemeID="VA">ESB12345678</ram:ID>
+        </ram:SpecifiedTaxRegistration>
+      </ram:BuyerTradeParty>
+    </ram:ApplicableHeaderTradeAgreement>
+    <ram:ApplicableHeaderTradeSettlement>
+      <ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode>
+      <ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+        <ram:LineTotalAmount>1500.00</ram:LineTotalAmount>
+        <ram:TaxBasisTotalAmount>1500.00</ram:TaxBasisTotalAmount>
+        <ram:TaxTotalAmount currencyID="EUR">300.00</ram:TaxTotalAmount>
+        <ram:GrandTotalAmount>1800.00</ram:GrandTotalAmount>
+        <ram:DuePayableAmount>1800.00</ram:DuePayableAmount>
+      </ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+    </ram:ApplicableHeaderTradeSettlement>
+  </rsm:SupplyChainTradeTransaction>
+</rsm:CrossIndustryInvoice>`;
+
+export const DEMO_BROKEN_VAT_INVOICE_XML = `<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+  xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+  xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:ID>DEMO-ERR-2026-9001</cbc:ID>
+  <cbc:IssueDate>invalid-date</cbc:IssueDate>
+  <cbc:Note>DEMO SAMPLE — Intentionally broken invoice with VAT and field errors</cbc:Note>
+  <cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>
+  <cac:AccountingSupplierParty>
+    <cac:Party>
+      <cac:PartyLegalEntity>
+        <cbc:RegistrationName>Contoso Freight AG (DEMO)</cbc:RegistrationName>
+      </cac:PartyLegalEntity>
+      <cac:PartyTaxScheme>
+        <cbc:CompanyID>DE998877665</cbc:CompanyID>
+      </cac:PartyTaxScheme>
+    </cac:Party>
+  </cac:AccountingSupplierParty>
+  <cac:AccountingCustomerParty>
+    <cac:Party>
+      <cac:PartyLegalEntity>
+        <cbc:RegistrationName>Helvetia Imports GmbH (DEMO)</cbc:RegistrationName>
+      </cac:PartyLegalEntity>
+    </cac:Party>
+  </cac:AccountingCustomerParty>
+  <cac:TaxTotal>
+    <cbc:TaxAmount currencyID="EUR">190.00</cbc:TaxAmount>
+  </cac:TaxTotal>
+  <cac:LegalMonetaryTotal>
+    <cbc:TaxExclusiveAmount currencyID="EUR">1000.00</cbc:TaxExclusiveAmount>
+    <cbc:TaxInclusiveAmount currencyID="EUR">1250.00</cbc:TaxInclusiveAmount>
+  </cac:LegalMonetaryTotal>
+</Invoice>`;
+
+async function buildHybridDemoInvoicePdf(opts: {
+  title: string;
+  heading: string;
+  subtitle: string;
+  xml: string;
+  xmlFileName: string;
+  compliant: boolean;
+}): Promise<Uint8Array> {
+  const pdfDoc = await PDFDocument.create();
+  const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const page = pdfDoc.addPage([595.28, 841.89]);
+  page.node.set(PDFName.of("Tabs"), PDFName.of("S"));
+  const { width, height } = page.getSize();
+  const margin = 48;
+
+  page.drawText(opts.heading, {
+    x: margin,
+    y: height - 72,
+    size: 18,
+    font: fontBold,
+    color: rgb(0.06, 0.09, 0.16),
+  });
+  page.drawText(opts.subtitle, {
+    x: margin,
+    y: height - 100,
+    size: 10.5,
+    font: fontRegular,
+    color: rgb(0.2, 0.25, 0.33),
+  });
+
+  await pdfDoc.attach(new TextEncoder().encode(opts.xml), opts.xmlFileName, {
+    mimeType: "application/xml",
+    description: `DEMO e-Invoice XML (${opts.xmlFileName})`,
+  });
+
+  pdfDoc.catalog.set(
+    PDFName.of("MarkInfo"),
+    pdfDoc.context.obj({ Marked: PDFBool.True }),
+  );
+  const structRootDict = pdfDoc.context.obj({ Type: PDFName.of("StructTreeRoot") });
+  const structRootRef = pdfDoc.context.register(structRootDict);
+  pdfDoc.catalog.set(PDFName.of("StructTreeRoot"), structRootRef);
+
+  const docRef = pdfDoc.context.register(
+    pdfDoc.context.obj({
+      Type: PDFName.of("StructElem"),
+      S: PDFName.of("Document"),
+      P: structRootRef,
+      Pg: page.ref,
+    }),
+  );
+  structRootDict.set(PDFName.of("K"), docRef);
+
+  const h1Ref = makeStructElement(pdfDoc, {
+    type: "H1",
+    pageRef: page.ref,
+    parentRef: docRef,
+    actualText: opts.heading,
+    bbox: [margin, height - 86, width - margin, height - 56],
+  });
+  const pRef = makeStructElement(pdfDoc, {
+    type: "P",
+    pageRef: page.ref,
+    parentRef: docRef,
+    actualText: opts.subtitle,
+    bbox: [margin, height - 114, width - margin, height - 88],
+  });
+  const docDict = pdfDoc.context.lookup(docRef, PDFDict);
+  docDict.set(PDFName.of("K"), pdfDoc.context.obj([h1Ref, pRef]));
+
+  if (opts.compliant) {
+    pdfDoc.setTitle(opts.title, { showInWindowTitleBar: true });
+    pdfDoc.catalog.set(PDFName.of("Lang"), PDFString.of("en-US"));
+    pdfDoc.catalog.set(
+      PDFName.of("ViewerPreferences"),
+      pdfDoc.context.obj({ DisplayDocTitle: PDFBool.True }),
+    );
+    const xmp = buildXmpPacket({
+      title: opts.title,
+      lang: "en-US",
+      pdfuaidPart: "1",
+      producer: "PDF-UA X-Ray Demo Generator",
+    });
+    pdfDoc.catalog.set(
+      PDFName.of("Metadata"),
+      pdfDoc.context.register(
+        pdfDoc.context.stream(new TextEncoder().encode(xmp), {
+          Type: "Metadata",
+          Subtype: "XML",
+        }),
+      ),
+    );
+  }
+
+  return pdfDoc.save({ useObjectStreams: false });
+}
+
+export async function buildValidUblInvoiceSamplePdf(): Promise<Uint8Array> {
+  return buildHybridDemoInvoicePdf({
+    title: "DEMO UBL 2.1 Invoice (DEMO-UBL-2026-1001)",
+    heading: "DEMO — Valid UBL 2.1 Invoice #DEMO-UBL-2026-1001",
+    subtitle:
+      "DEMO SAMPLE: Nordic Timber & Logistics AB -> Bavaria Retail GmbH | Net EUR 2,000.00 + 19% VAT EUR 380.00 = EUR 2,380.00",
+    xml: DEMO_UBL_21_INVOICE_XML,
+    xmlFileName: "DEMO-ubl-2.1-invoice.xml",
+    compliant: true,
+  });
+}
+
+export async function buildValidCiiInvoiceSamplePdf(): Promise<Uint8Array> {
+  return buildHybridDemoInvoicePdf({
+    title: "DEMO CII Invoice (DEMO-CII-2026-2002)",
+    heading: "DEMO — Valid UN/CEFACT CII Invoice #DEMO-CII-2026-2002",
+    subtitle:
+      "DEMO SAMPLE: Atelier Lumiere SARL -> Iberia Tech S.L. | Net EUR 1,500.00 + 20% VAT EUR 300.00 = EUR 1,800.00",
+    xml: DEMO_CII_INVOICE_XML,
+    xmlFileName: "DEMO-cii-invoice.xml",
+    compliant: true,
+  });
+}
+
+export async function buildBrokenVatInvoiceSamplePdf(): Promise<Uint8Array> {
+  return buildHybridDemoInvoicePdf({
+    title: "DEMO Broken VAT Invoice (DEMO-ERR-2026-9001)",
+    heading: "DEMO — Broken Invoice #DEMO-ERR-2026-9001 (VAT & Field Errors)",
+    subtitle:
+      "DEMO SAMPLE: Intentional invalid date, missing buyer VAT ID, and VAT math mismatch (1000 + 190 != 1250).",
+    xml: DEMO_BROKEN_VAT_INVOICE_XML,
+    xmlFileName: "DEMO-broken-vat-invoice.xml",
+    compliant: false,
+  });
+}
+
+export interface DemoInvoiceSampleDescriptor {
+  id: "ubl-2.1" | "cii" | "broken-vat";
+  format: "UBL-2.1" | "CII";
+  fileName: string;
+  xmlFileName: string;
+  xml: string;
+  isDemo: true;
+  build: () => Promise<Uint8Array>;
+}
+
+export const DEMO_INVOICE_SAMPLES: DemoInvoiceSampleDescriptor[] = [
+  {
+    id: "ubl-2.1",
+    format: "UBL-2.1",
+    fileName: "DEMO-valid-ubl-2.1-invoice.pdf",
+    xmlFileName: "DEMO-ubl-2.1-invoice.xml",
+    xml: DEMO_UBL_21_INVOICE_XML,
+    isDemo: true,
+    build: buildValidUblInvoiceSamplePdf,
+  },
+  {
+    id: "cii",
+    format: "CII",
+    fileName: "DEMO-valid-cii-invoice.pdf",
+    xmlFileName: "DEMO-cii-invoice.xml",
+    xml: DEMO_CII_INVOICE_XML,
+    isDemo: true,
+    build: buildValidCiiInvoiceSamplePdf,
+  },
+  {
+    id: "broken-vat",
+    format: "UBL-2.1",
+    fileName: "DEMO-broken-vat-invoice.pdf",
+    xmlFileName: "DEMO-broken-vat-invoice.xml",
+    xml: DEMO_BROKEN_VAT_INVOICE_XML,
+    isDemo: true,
+    build: buildBrokenVatInvoiceSamplePdf,
+  },
+];
+

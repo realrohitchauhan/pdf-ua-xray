@@ -147,4 +147,28 @@ This log coordinates work between **Account 1 (`RC`)** and **Account 2 (`DR`)** 
   - `U3` can now consume `PDFUA-FONT-001`/`PDFUA-FONT-002` and `ContrastMeta.advisory` once `U1` and `C2` PRs are also merged.
 - **Recommended Next Ticket**: `C4` (Browser RAM `150 MB` guard & Web Worker) or `U2` (`InspectorPanel` state refactor).
 
+### 2026-12-29 — `C4` (`RC`) — DEMO Invoice Samples, RAM Boundaries & Web Worker
+- **Branch / PR**: `rohit/c4-samples-worker` -> PR pending creation to `main`
+- **Summary**:
+  - Added realistic fictional DEMO sample invoices (`DEMO_UBL_21_INVOICE_XML`, `DEMO_CII_INVOICE_XML`, `DEMO_BROKEN_VAT_INVOICE_XML`, plus hybrid PDF builders and `DEMO_INVOICE_SAMPLES`) in `src/core/samples.ts`, and pure client-side XML/VAT validation (`validateInvoiceXml`) in `src/core/invoiceXml.ts`.
+  - Added browser RAM boundaries (`SOFT_WARNING_BYTES = 50 MB`, `HARD_GUARD_BYTES = 150 MB`, `evaluateFileSizeGuard`, `assertWithinRamGuard`) in `src/core/ramGuard.ts` and wired pre-allocation confirmation in `src/App.tsx`.
+  - Offloaded PDF audit, Quick-Fix, and XML validation to a locally bundled Vite Web Worker (`src/core/auditWorker.ts`, `src/core/workerProtocol.ts`, `src/core/workerClient.ts`) with clean main-thread fallback when Web Workers are unavailable.
+  - Eliminated redundant `pdfBytes.slice()` duplications on zoom/page navigation in `src/ui/PdfCanvasPanel.tsx` and ensured `page.cleanup()` and `loadingTask.destroy()` run deterministically.
+  - Added 5 unit tests in `tests/core/c4-samples-worker.test.ts` covering DEMO UBL 2.1 / CII / broken VAT samples, 50 MB / 150 MB RAM guard thresholds, and worker protocol / main-thread fallback.
+- **Files Changed**:
+  - `src/core/ramGuard.ts` — 50 MB warning & 150 MB hard guard before large buffer allocation.
+  - `src/core/invoiceXml.ts` — pure client-side UBL 2.1 & CII XML + VAT math validator.
+  - `src/core/workerProtocol.ts`, `src/core/auditWorker.ts`, `src/core/workerClient.ts` — locally bundled Vite Web Worker + main-thread fallback.
+  - `src/core/samples.ts` — DEMO UBL 2.1, CII, and broken VAT invoice XML + hybrid PDF builders.
+  - `src/App.tsx` — wired `runAuditInWorker`, `runQuickFixInWorker`, and >150 MB confirmation guard.
+  - `src/ui/PdfCanvasPanel.tsx` — single `PDFDocumentProxy` load per buffer + `page.cleanup()` / `loadingTask.destroy()`.
+  - `tests/core/c4-samples-worker.test.ts` — 5 unit tests for `C4`.
+  - `BOARD.md`, `HANDOFF.md` — updated `C4` status and handoff log.
+- **Verification**:
+  - `npm run verify` -> PASS (`tsc -b`, `eslint .`, `vitest run`: 6 files / 28 tests passed, `vite build` including `dist/assets/auditWorker-*.js`).
+- **Known Gaps / Notes for Next Agent**:
+  - `U2` (`InspectorPanel` state refactor), `U3` (diagnostics UI), and `U4` (keyboard/ARIA polish) remain open UI tickets.
+- **Recommended Next Ticket**: `U2` (`InspectorPanel` State Refactor & Synced 3-Pane Highlighting).
+
+
 
