@@ -24,10 +24,17 @@ import type {
   AuditReport,
   Locale,
   QuickFixPayload,
+  ScreenReaderItem,
   TagNode,
 } from "@/core/types";
 import { cn, formatBytes } from "@/lib/utils";
 import { InspectorPanel } from "@/ui/InspectorPanel";
+import {
+  buildSelectionForFigureFocus,
+  buildSelectionForIssue,
+  buildSelectionForScreenReaderItem,
+  buildSelectionForTag,
+} from "@/ui/paneSync";
 import { PdfCanvasPanel } from "@/ui/PdfCanvasPanel";
 import { TagTreePanel } from "@/ui/TagTreePanel";
 
@@ -150,22 +157,56 @@ export function App() {
   );
 
   const handleSelectTag = useCallback((node: TagNode) => {
-    setSelectedTagId(node.id);
-    setCurrentPage(node.page);
+    const next = buildSelectionForTag(node, "issues");
+    setSelectedTagId(next.selectedTagId);
+    setSelectedIssueId(next.selectedIssueId);
+    if (next.currentPage) {
+      setCurrentPage(next.currentPage);
+    }
     if (node.issueIds.length > 0) {
-      setSelectedIssueId(node.issueIds[0]);
       setActiveTab("issues");
-    } else {
-      setSelectedIssueId(null);
     }
   }, []);
 
   const handleSelectIssue = useCallback((issue: AuditIssue) => {
-    setSelectedIssueId(issue.id);
-    if (issue.page) setCurrentPage(issue.page);
-    if (issue.tagNodeId) setSelectedTagId(issue.tagNodeId);
-    setActiveTab("issues");
+    const next = buildSelectionForIssue(issue, 1);
+    setSelectedIssueId(next.selectedIssueId);
+    setSelectedTagId(next.selectedTagId);
+    if (issue.page) {
+      setCurrentPage(issue.page);
+    }
+    if (next.activeTab) {
+      setActiveTab(next.activeTab);
+    }
   }, []);
+
+  const handleSelectScreenReaderItem = useCallback(
+    (item: ScreenReaderItem) => {
+      const next = buildSelectionForScreenReaderItem(item, report?.tagTree ?? []);
+      setSelectedTagId(next.selectedTagId);
+      setSelectedIssueId(next.selectedIssueId);
+      if (next.currentPage) {
+        setCurrentPage(next.currentPage);
+      }
+    },
+    [report],
+  );
+
+  const handleFocusAltFigure = useCallback(
+    (tagNodeId: string, page: number) => {
+      const next = buildSelectionForFigureFocus(
+        tagNodeId,
+        page,
+        report?.tagTree ?? [],
+      );
+      setSelectedTagId(next.selectedTagId);
+      setSelectedIssueId(next.selectedIssueId);
+      if (next.currentPage) {
+        setCurrentPage(next.currentPage);
+      }
+    },
+    [report],
+  );
 
   const handleApplyQuickFix = useCallback(
     async (payload: QuickFixPayload) => {
@@ -450,8 +491,11 @@ export function App() {
           strings={strings}
           activeTab={activeTab}
           onTabChange={setActiveTab}
+          selectedTagId={selectedTagId}
           selectedIssueId={selectedIssueId}
           onSelectIssue={handleSelectIssue}
+          onSelectScreenReaderItem={handleSelectScreenReaderItem}
+          onFocusAltFigure={handleFocusAltFigure}
           onApplyQuickFix={handleApplyQuickFix}
           onDownloadPatched={handleDownloadPatched}
           isPatching={isPatching}

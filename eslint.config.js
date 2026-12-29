@@ -24,9 +24,7 @@ export default tseslint.config(
       reactRefresh.configs.vite,
     ],
     rules: {
-      // React 18 (no React Compiler): existing InspectorPanel syncs form state on report change.
-      // Tracked for clean derived-state refactor in BOARD.md (U2).
-      "react-hooks/set-state-in-effect": "off",
+      "react-hooks/set-state-in-effect": "error",
     },
   },
 );

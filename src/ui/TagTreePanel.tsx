@@ -1,9 +1,18 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, FileWarning } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/utils";
 import type { UiStrings } from "@/core/i18n";
 import type { AuditReport, TagNode } from "@/core/types";
+import { cn } from "@/lib/utils";
+import {
+  computeEffectiveCollapsedIds,
+  scrollElementIntoViewSafely,
+  setTreeNodeCollapsed,
+  toggleTreeNodeCollapsed,
+  type TreeCollapseState,
+} from "./paneSync";
+
+const EMPTY_TAG_TREE: TagNode[] = [];
 
 interface TagTreePanelProps {
   report: AuditReport | null;
@@ -29,16 +38,31 @@ function TreeRow({
   node,
   depth,
   selectedTagId,
+  collapsedIds,
   onSelectTag,
+  onToggleExpand,
+  onSetExpanded,
+  registerItemRef,
 }: {
   node: TagNode;
   depth: number;
   selectedTagId: string | null;
+  collapsedIds: Set<string>;
   onSelectTag: (node: TagNode) => void;
+  onToggleExpand: (nodeId: string) => void;
+  onSetExpanded: (nodeId: string, expanded: boolean) => void;
+  registerItemRef: (nodeId: string, el: HTMLButtonElement | null) => void;
 }) {
-  const [expanded, setExpanded] = useState(true);
   const hasChildren = node.children.length > 0;
+  const expanded = !collapsedIds.has(node.id);
   const isSelected = node.id === selectedTagId;
+
+  const itemRef = useCallback(
+    (el: HTMLButtonElement | null) => {
+      registerItemRef(node.id, el);
+    },
+    [node.id, registerItemRef],
+  );
 
   const snippet = node.alt
     ? `alt="${node.alt.slice(0, 34)}${node.alt.length > 34 ? "..." : ""}"`
@@ -55,7 +79,7 @@ function TreeRow({
         className={cn(
           "group flex w-full items-center gap-1 pr-2 text-left text-[11px] transition-colors border-l-2",
           isSelected
-            ? "border-[#0F766E] bg-[#F0FDFA] text-[#0F172A]"
+            ? "border-[#0F766E] bg-[#F0FDFA] text-[#0F172A] ring-1 ring-inset ring-[#99F6E4]"
             : node.status === "fail"
               ? "border-[#DC2626] bg-[#FEF2F2]/50 hover:bg-[#FEF2F2]"
               : "border-transparent hover:bg-[#F8FAFC] text-[#334155]",
@@ -68,7 +92,7 @@ function TreeRow({
             aria-expanded={expanded}
             onClick={(e) => {
               e.stopPropagation();
-              setExpanded((prev) => !prev);
+              onToggleExpand(node.id);
             }}
             className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] hover:bg-[#E2E8F0] text-[#64748B] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
           >
@@ -83,18 +107,20 @@ function TreeRow({
         )}
 
         <button
+          ref={itemRef}
           type="button"
           role="treeitem"
+          data-tag-id={node.id}
           aria-selected={isSelected}
           aria-expanded={hasChildren ? expanded : undefined}
           onClick={() => onSelectTag(node)}
           onKeyDown={(e) => {
             if (hasChildren && e.key === "ArrowRight" && !expanded) {
               e.preventDefault();
-              setExpanded(true);
+              onSetExpanded(node.id, true);
             } else if (hasChildren && e.key === "ArrowLeft" && expanded) {
               e.preventDefault();
-              setExpanded(false);
+              onSetExpanded(node.id, false);
             }
           }}
           className="flex flex-1 min-w-0 items-center gap-1.5 py-1 text-left cursor-pointer rounded-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] focus-visible:ring-inset"
@@ -134,7 +160,11 @@ function TreeRow({
               node={child}
               depth={depth + 1}
               selectedTagId={selectedTagId}
+              collapsedIds={collapsedIds}
               onSelectTag={onSelectTag}
+              onToggleExpand={onToggleExpand}
+              onSetExpanded={onSetExpanded}
+              registerItemRef={registerItemRef}
             />
           ))}
         </ul>
@@ -149,6 +179,55 @@ export function TagTreePanel({
   selectedTagId,
   onSelectTag,
 }: TagTreePanelProps) {
+  const [collapseState, setCollapseState] = useState<TreeCollapseState | null>(
+    null,
+  );
+  const itemRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+
+  const tagTree = useMemo(
+    () => report?.tagTree ?? EMPTY_TAG_TREE,
+    [report],
+  );
+  const collapsedIds = computeEffectiveCollapsedIds(
+    collapseState,
+    tagTree,
+    selectedTagId,
+  );
+
+  const handleToggleExpand = useCallback(
+    (nodeId: string) => {
+      setCollapseState((prev) =>
+        toggleTreeNodeCollapsed(prev, tagTree, selectedTagId, nodeId),
+      );
+    },
+    [tagTree, selectedTagId],
+  );
+
+  const handleSetExpanded = useCallback(
+    (nodeId: string, expanded: boolean) => {
+      setCollapseState((prev) =>
+        setTreeNodeCollapsed(prev, tagTree, selectedTagId, nodeId, !expanded),
+      );
+    },
+    [tagTree, selectedTagId],
+  );
+
+  const registerItemRef = useCallback(
+    (nodeId: string, el: HTMLButtonElement | null) => {
+      if (el) {
+        itemRefs.current.set(nodeId, el);
+      } else {
+        itemRefs.current.delete(nodeId);
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!selectedTagId) return;
+    scrollElementIntoViewSafely(itemRefs.current.get(selectedTagId));
+  }, [selectedTagId, report]);
+
   return (
     <aside className="flex flex-col min-h-0 border-r border-[#CBD5E1] bg-white">
       <div className="flex items-center justify-between border-b border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2">
@@ -178,7 +257,11 @@ export function TagTreePanel({
                 node={root}
                 depth={0}
                 selectedTagId={selectedTagId}
+                collapsedIds={collapsedIds}
                 onSelectTag={onSelectTag}
+                onToggleExpand={handleToggleExpand}
+                onSetExpanded={handleSetExpanded}
+                registerItemRef={registerItemRef}
               />
             ))}
           </ul>

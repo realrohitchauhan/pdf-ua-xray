@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Download,
   Play,
@@ -20,16 +20,32 @@ import type {
   AuditReport,
   AuditSeverity,
   QuickFixPayload,
+  ScreenReaderItem,
 } from "@/core/types";
 import { cn } from "@/lib/utils";
+import {
+  advanceScreenReaderPlayback,
+  patchQuickFixDraft,
+  resolveQuickFixFormValues,
+  resolveScreenReaderDisplay,
+  selectScreenReaderIndex,
+  startScreenReaderPlayback,
+  stopScreenReaderPlayback,
+  type QuickFixDraft,
+  type ScreenReaderPlaybackState,
+} from "./inspectorState";
+import { scrollElementIntoViewSafely } from "./paneSync";
 
 interface InspectorPanelProps {
   report: AuditReport | null;
   strings: UiStrings;
   activeTab: string;
   onTabChange: (tab: string) => void;
+  selectedTagId?: string | null;
   selectedIssueId: string | null;
   onSelectIssue: (issue: AuditIssue) => void;
+  onSelectScreenReaderItem?: (item: ScreenReaderItem) => void;
+  onFocusAltFigure?: (tagNodeId: string, page: number) => void;
   onApplyQuickFix: (payload: QuickFixPayload) => Promise<void>;
   onDownloadPatched: () => void;
   isPatching: boolean;
@@ -43,8 +59,11 @@ export function InspectorPanel({
   strings,
   activeTab,
   onTabChange,
+  selectedTagId = null,
   selectedIssueId,
   onSelectIssue,
+  onSelectScreenReaderItem,
+  onFocusAltFigure,
   onApplyQuickFix,
   onDownloadPatched,
   isPatching,
@@ -52,70 +71,82 @@ export function InspectorPanel({
 }: InspectorPanelProps) {
   const [filter, setFilter] = useState<"all" | AuditSeverity>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [quickFixDraft, setQuickFixDraft] = useState<QuickFixDraft | null>(null);
+  const [srState, setSrState] = useState<ScreenReaderPlaybackState | null>(null);
 
-  // Quick-Fix form state synced whenever a new report loads
-  const [docTitle, setDocTitle] = useState("");
-  const [displayDocTitle, setDisplayDocTitle] = useState(true);
-  const [lang, setLang] = useState("en-US");
-  const [setPdfuaid, setSetPdfuaid] = useState(true);
-  const [altInputs, setAltInputs] = useState<Record<string, string>>({});
+  const issueRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const srRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
+  const altFieldRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
-  // Screen-reader step-through state
-  const [srActiveIdx, setSrActiveIdx] = useState<number | null>(null);
-  const [srPlaying, setSrPlaying] = useState(false);
+  // Derived Quick-Fix form values synced cleanly from report without useEffect setState.
+  const formValues = resolveQuickFixFormValues(report, quickFixDraft);
+  const { docTitle, displayDocTitle, lang, setPdfuaid, altInputs } = formValues;
 
-  useEffect(() => {
-    if (!report) return;
-    setDocTitle(
-      report.metadata.title ??
-        report.metadata.fileName.replace(/\.pdf$/i, "").replace(/[-_]+/g, " "),
-    );
-    setDisplayDocTitle(report.metadata.displayDocTitle ?? true);
-    setLang(report.metadata.lang ?? "en-US");
-    setSetPdfuaid(true);
-    const nextAlts: Record<string, string> = {};
-    for (const fig of report.missingAltFigures) {
-      nextAlts[fig.tagNodeId] = fig.currentAlt || "";
-    }
-    setAltInputs(nextAlts);
-    setSrPlaying(false);
-    setSrActiveIdx(null);
-  }, [report]);
+  // Derived Screen-Reader playback/selection state synced with selectedTagId.
+  const srDisplay = resolveScreenReaderDisplay(report, srState, selectedTagId);
 
   useEffect(() => {
-    if (!srPlaying || !report) return;
-    const total = report.screenReaderFlow.length;
-    if (total === 0) {
-      setSrPlaying(false);
-      return;
-    }
+    if (!srDisplay.playing || !report) return;
+    const flow = report.screenReaderFlow;
+    if (flow.length === 0) return;
 
-    const timer = window.setInterval(() => {
-      setSrActiveIdx((prev) => {
-        if (prev === null) return 0;
-        if (prev + 1 >= total) {
-          setSrPlaying(false);
-          return prev;
-        }
-        return prev + 1;
-      });
+    const timer = window.setTimeout(() => {
+      const { nextState, nextItem } = advanceScreenReaderPlayback(srState, flow);
+      setSrState(nextState);
+      if (nextItem) {
+        onSelectScreenReaderItem?.(nextItem);
+      }
     }, 1100);
 
-    return () => window.clearInterval(timer);
-  }, [srPlaying, report]);
+    return () => window.clearTimeout(timer);
+  }, [
+    srDisplay.playing,
+    srDisplay.activeIdx,
+    srState,
+    report,
+    onSelectScreenReaderItem,
+  ]);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
-  const filteredIssues =
-    report?.issues.filter((issue) => {
-      if (filter !== "all" && issue.severity !== filter) return false;
-      if (!normalizedQuery) return true;
-      return (
-        issue.ruleId.toLowerCase().includes(normalizedQuery) ||
-        issue.message.toLowerCase().includes(normalizedQuery) ||
-        issue.clause.toLowerCase().includes(normalizedQuery) ||
-        issue.standard.toLowerCase().includes(normalizedQuery)
-      );
-    }) ?? [];
+  const filteredIssues = useMemo(
+    () =>
+      report?.issues.filter((issue) => {
+        if (filter !== "all" && issue.severity !== filter) return false;
+        if (!normalizedQuery) return true;
+        return (
+          issue.ruleId.toLowerCase().includes(normalizedQuery) ||
+          issue.message.toLowerCase().includes(normalizedQuery) ||
+          issue.clause.toLowerCase().includes(normalizedQuery) ||
+          issue.standard.toLowerCase().includes(normalizedQuery)
+        );
+      }) ?? [],
+    [report, filter, normalizedQuery],
+  );
+
+  const isSelectedIssueVisible = Boolean(
+    selectedIssueId && filteredIssues.some((issue) => issue.id === selectedIssueId),
+  );
+
+  useEffect(() => {
+    if (activeTab !== "issues" || !selectedIssueId || !isSelectedIssueVisible) {
+      return;
+    }
+    scrollElementIntoViewSafely(issueRefs.current.get(selectedIssueId));
+  }, [activeTab, selectedIssueId, isSelectedIssueVisible]);
+
+  useEffect(() => {
+    if (activeTab !== "screen-reader" || srDisplay.activeIdx === null) {
+      return;
+    }
+    scrollElementIntoViewSafely(srRefs.current.get(srDisplay.activeIdx));
+  }, [activeTab, srDisplay.activeIdx, report]);
+
+  useEffect(() => {
+    if (activeTab !== "quick-fix" || !selectedTagId) {
+      return;
+    }
+    scrollElementIntoViewSafely(altFieldRefs.current.get(selectedTagId));
+  }, [activeTab, selectedTagId, report]);
 
   const handleSubmitQuickFix = async () => {
     const mappedAlts: Record<string, string> = {};
@@ -167,20 +198,36 @@ export function InspectorPanel({
 
           <div className="grid grid-cols-4 gap-1.5 font-mono tabular-nums">
             <div className="rounded-[4px] border border-[#E2E8F0] bg-white px-2 py-1">
-              <div className="text-[9px] uppercase text-[#64748B]">{strings.summaryScore}</div>
-              <div className="text-sm font-semibold text-[#0F172A]">{report.summary.score}%</div>
+              <div className="text-[9px] uppercase text-[#64748B]">
+                {strings.summaryScore}
+              </div>
+              <div className="text-sm font-semibold text-[#0F172A]">
+                {report.summary.score}%
+              </div>
             </div>
             <div className="rounded-[4px] border border-[#FCA5A5] bg-[#FEF2F2] px-2 py-1">
-              <div className="text-[9px] uppercase text-[#991B1B]">{strings.summaryFail}</div>
-              <div className="text-sm font-semibold text-[#991B1B]">{report.summary.fail}</div>
+              <div className="text-[9px] uppercase text-[#991B1B]">
+                {strings.summaryFail}
+              </div>
+              <div className="text-sm font-semibold text-[#991B1B]">
+                {report.summary.fail}
+              </div>
             </div>
             <div className="rounded-[4px] border border-[#FCD34D] bg-[#FFFBEB] px-2 py-1">
-              <div className="text-[9px] uppercase text-[#92400E]">{strings.summaryWarn}</div>
-              <div className="text-sm font-semibold text-[#92400E]">{report.summary.warn}</div>
+              <div className="text-[9px] uppercase text-[#92400E]">
+                {strings.summaryWarn}
+              </div>
+              <div className="text-sm font-semibold text-[#92400E]">
+                {report.summary.warn}
+              </div>
             </div>
             <div className="rounded-[4px] border border-[#6EE7B7] bg-[#ECFDF5] px-2 py-1">
-              <div className="text-[9px] uppercase text-[#065F46]">{strings.summaryPass}</div>
-              <div className="text-sm font-semibold text-[#065F46]">{report.summary.pass}</div>
+              <div className="text-[9px] uppercase text-[#065F46]">
+                {strings.summaryPass}
+              </div>
+              <div className="text-sm font-semibold text-[#065F46]">
+                {report.summary.pass}
+              </div>
             </div>
           </div>
         </div>
@@ -273,12 +320,21 @@ export function InspectorPanel({
               return (
                 <button
                   key={issue.id}
+                  ref={(el) => {
+                    if (el) {
+                      issueRefs.current.set(issue.id, el);
+                    } else {
+                      issueRefs.current.delete(issue.id);
+                    }
+                  }}
                   type="button"
+                  data-issue-id={issue.id}
+                  aria-current={isSelected ? "true" : undefined}
                   onClick={() => onSelectIssue(issue)}
                   className={cn(
                     "w-full rounded-[4px] border p-2.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]",
                     isSelected
-                      ? "border-[#0F766E] bg-[#F0FDFA]"
+                      ? "border-[#0F766E] bg-[#F0FDFA] ring-1 ring-inset ring-[#0F766E]"
                       : issue.severity === "fail"
                         ? "border-[#FCA5A5] bg-[#FEF2F2]/60 hover:bg-[#FEF2F2]"
                         : issue.severity === "warn"
@@ -303,7 +359,7 @@ export function InspectorPanel({
                         {issue.ruleId}
                       </span>
                     </div>
-                    <span className="font-mono text-[9px] text-[#64748B]">
+                    <span className="font-mono text-[9px] text-[#64748B] tabular-nums">
                       {issue.standard} {issue.page ? `· p.${issue.page}` : ""}
                     </span>
                   </div>
@@ -357,24 +413,35 @@ export function InspectorPanel({
               </p>
             </div>
             <Button
-              variant={srPlaying ? "destructive" : "outline"}
+              variant={srDisplay.playing ? "destructive" : "outline"}
               size="sm"
               onClick={() => {
-                if (srPlaying) {
-                  setSrPlaying(false);
+                if (!report) return;
+                if (srDisplay.playing) {
+                  setSrState(
+                    stopScreenReaderPlayback(
+                      report.screenReaderFlow,
+                      srDisplay.activeIdx,
+                    ),
+                  );
                 } else {
-                  setSrActiveIdx(0);
-                  setSrPlaying(true);
+                  const { nextState, firstItem } = startScreenReaderPlayback(
+                    report.screenReaderFlow,
+                  );
+                  setSrState(nextState);
+                  if (firstItem) {
+                    onSelectScreenReaderItem?.(firstItem);
+                  }
                 }
               }}
               disabled={!report || report.screenReaderFlow.length === 0}
             >
-              {srPlaying ? (
+              {srDisplay.playing ? (
                 <Square className="h-3 w-3" />
               ) : (
                 <Play className="h-3 w-3" />
               )}
-              {srPlaying ? strings.srStop : strings.srPlay}
+              {srDisplay.playing ? strings.srStop : strings.srPlay}
             </Button>
           </div>
 
@@ -386,48 +453,66 @@ export function InspectorPanel({
           ) : (
             <ol className="rounded-[4px] border border-[#CBD5E1] bg-[#F8FAFC] divide-y divide-[#E2E8F0]">
               {report.screenReaderFlow.map((item, idx) => {
-                const isActive = srActiveIdx === idx;
+                const isActive = srDisplay.activeIdx === idx;
                 return (
-                  <li
-                    key={`${item.index}-${item.role}`}
-                    onClick={() => setSrActiveIdx(idx)}
-                    className={cn(
-                      "px-2.5 py-2 text-[11px] cursor-pointer transition-colors",
-                      isActive
-                        ? "bg-[#F0FDFA] border-l-2 border-[#0F766E]"
-                        : item.severity === "fail"
-                          ? "bg-[#FEF2F2]/70"
-                          : "bg-white hover:bg-[#F8FAFC]",
-                    )}
-                  >
-                    <div className="flex items-center gap-2 mb-0.5">
-                      <span className="font-mono text-[10px] text-[#64748B] tabular-nums w-5">
-                        {String(item.index).padStart(2, "0")}
-                      </span>
-                      <span
-                        className={cn(
-                          "font-mono text-[10px] font-semibold",
-                          item.severity === "fail"
-                            ? "text-[#991B1B]"
-                            : "text-[#0F766E]",
-                        )}
-                      >
-                        [{item.role}]
-                      </span>
-                      <span className="ml-auto font-mono text-[9px] text-[#94A3B8]">
-                        p.{item.page}
-                      </span>
-                    </div>
-                    <div
+                  <li key={`${item.index}-${item.role}`}>
+                    <button
+                      ref={(el) => {
+                        if (el) {
+                          srRefs.current.set(idx, el);
+                        } else {
+                          srRefs.current.delete(idx);
+                        }
+                      }}
+                      type="button"
+                      data-sr-index={idx}
+                      aria-current={isActive ? "step" : undefined}
+                      onClick={() => {
+                        const { nextState, item: selected } =
+                          selectScreenReaderIndex(report.screenReaderFlow, idx);
+                        setSrState(nextState);
+                        if (selected) {
+                          onSelectScreenReaderItem?.(selected);
+                        }
+                      }}
                       className={cn(
-                        "pl-7 leading-snug",
-                        item.severity === "fail"
-                          ? "text-[#991B1B] font-medium"
-                          : "text-[#1E293B]",
+                        "w-full text-left px-2.5 py-2 text-[11px] cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] focus-visible:ring-inset",
+                        isActive
+                          ? "bg-[#F0FDFA] border-l-2 border-[#0F766E]"
+                          : item.severity === "fail"
+                            ? "bg-[#FEF2F2]/70 hover:bg-[#FEF2F2]"
+                            : "bg-white hover:bg-[#F8FAFC]",
                       )}
                     >
-                      {item.text}
-                    </div>
+                      <div className="flex items-center gap-2 mb-0.5">
+                        <span className="font-mono text-[10px] text-[#64748B] tabular-nums w-5">
+                          {String(item.index).padStart(2, "0")}
+                        </span>
+                        <span
+                          className={cn(
+                            "font-mono text-[10px] font-semibold",
+                            item.severity === "fail"
+                              ? "text-[#991B1B]"
+                              : "text-[#0F766E]",
+                          )}
+                        >
+                          [{item.role}]
+                        </span>
+                        <span className="ml-auto font-mono text-[9px] text-[#94A3B8] tabular-nums">
+                          p.{item.page}
+                        </span>
+                      </div>
+                      <div
+                        className={cn(
+                          "pl-7 leading-snug",
+                          item.severity === "fail"
+                            ? "text-[#991B1B] font-medium"
+                            : "text-[#1E293B]",
+                        )}
+                      >
+                        {item.text}
+                      </div>
+                    </button>
                   </li>
                 );
               })}
@@ -457,7 +542,13 @@ export function InspectorPanel({
               <Input
                 id="qf-title"
                 value={docTitle}
-                onChange={(e) => setDocTitle(e.target.value)}
+                onChange={(e) =>
+                  setQuickFixDraft((prev) =>
+                    patchQuickFixDraft(prev, report, {
+                      docTitle: e.target.value,
+                    }),
+                  )
+                }
                 placeholder="e.g. Corporate Invoice INV-2026-0419"
               />
             </div>
@@ -466,7 +557,13 @@ export function InspectorPanel({
               <input
                 type="checkbox"
                 checked={displayDocTitle}
-                onChange={(e) => setDisplayDocTitle(e.target.checked)}
+                onChange={(e) =>
+                  setQuickFixDraft((prev) =>
+                    patchQuickFixDraft(prev, report, {
+                      displayDocTitle: e.target.checked,
+                    }),
+                  )
+                }
                 className="h-3.5 w-3.5 accent-[#0F766E] rounded-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
               />
               <span>{strings.fieldDisplayDocTitle}</span>
@@ -482,7 +579,11 @@ export function InspectorPanel({
               <Input
                 id="qf-lang"
                 value={lang}
-                onChange={(e) => setLang(e.target.value)}
+                onChange={(e) =>
+                  setQuickFixDraft((prev) =>
+                    patchQuickFixDraft(prev, report, { lang: e.target.value }),
+                  )
+                }
                 placeholder="en-US"
                 className="font-mono"
               />
@@ -492,7 +593,11 @@ export function InspectorPanel({
                     key={preset}
                     type="button"
                     aria-pressed={lang === preset}
-                    onClick={() => setLang(preset)}
+                    onClick={() =>
+                      setQuickFixDraft((prev) =>
+                        patchQuickFixDraft(prev, report, { lang: preset }),
+                      )
+                    }
                     className={cn(
                       "rounded-[3px] border px-1.5 py-0.5 font-mono text-[10px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]",
                       lang === preset
@@ -510,7 +615,13 @@ export function InspectorPanel({
               <input
                 type="checkbox"
                 checked={setPdfuaid}
-                onChange={(e) => setSetPdfuaid(e.target.checked)}
+                onChange={(e) =>
+                  setQuickFixDraft((prev) =>
+                    patchQuickFixDraft(prev, report, {
+                      setPdfuaid: e.target.checked,
+                    }),
+                  )
+                }
                 className="h-3.5 w-3.5 accent-[#0F766E] rounded-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
               />
               <span>{strings.fieldPdfuaid}</span>
@@ -524,27 +635,50 @@ export function InspectorPanel({
             {!report || report.missingAltFigures.length === 0 ? (
               <p className="text-[11px] text-[#065F46]">{strings.noMissingAlt}</p>
             ) : (
-              report.missingAltFigures.map((fig) => (
-                <div key={fig.tagNodeId} className="space-y-1">
-                  <label
-                    htmlFor={`qf-alt-${fig.tagNodeId}`}
-                    className="block font-mono text-[10px] text-[#475569]"
+              report.missingAltFigures.map((fig) => {
+                const isSelectedFigure = fig.tagNodeId === selectedTagId;
+                return (
+                  <div
+                    key={fig.tagNodeId}
+                    ref={(el) => {
+                      if (el) {
+                        altFieldRefs.current.set(fig.tagNodeId, el);
+                      } else {
+                        altFieldRefs.current.delete(fig.tagNodeId);
+                      }
+                    }}
+                    data-qf-alt-tag={fig.tagNodeId}
+                    className={cn(
+                      "space-y-1 rounded-[4px] transition-colors",
+                      isSelectedFigure
+                        ? "border border-[#0F766E] bg-[#F0FDFA] p-2"
+                        : "",
+                    )}
                   >
-                    {fig.label} (p.{fig.page})
-                  </label>
-                  <Input
-                    id={`qf-alt-${fig.tagNodeId}`}
-                    value={altInputs[fig.tagNodeId] ?? ""}
-                    onChange={(e) =>
-                      setAltInputs((prev) => ({
-                        ...prev,
-                        [fig.tagNodeId]: e.target.value,
-                      }))
-                    }
-                    placeholder="Describe this figure concisely..."
-                  />
-                </div>
-              ))
+                    <label
+                      htmlFor={`qf-alt-${fig.tagNodeId}`}
+                      className="block font-mono text-[10px] text-[#475569] tabular-nums"
+                    >
+                      {fig.label} (p.{fig.page})
+                    </label>
+                    <Input
+                      id={`qf-alt-${fig.tagNodeId}`}
+                      value={altInputs[fig.tagNodeId] ?? ""}
+                      onFocus={() =>
+                        onFocusAltFigure?.(fig.tagNodeId, fig.page)
+                      }
+                      onChange={(e) =>
+                        setQuickFixDraft((prev) =>
+                          patchQuickFixDraft(prev, report, {
+                            altEntry: [fig.tagNodeId, e.target.value],
+                          }),
+                        )
+                      }
+                      placeholder="Describe this figure concisely..."
+                    />
+                  </div>
+                );
+              })
             )}
           </div>
 
