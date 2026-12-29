@@ -24,8 +24,8 @@ The tickets below reconcile `T0` tooling/docs on top of `main` and break down th
 | **`U2`** | [x] `InspectorPanel` State Refactor & Synced 3-Pane Highlighting | `DR` | Done | `dr/u2-next` (PR #12) |
 | **`U3`** | [x] Edge-Case Diagnostics UI & Font/Unicode Inspector Views | `DR` | Done | `dr/u3-next` (PR #7) |
 | **`U4`** | [x] Workbench Keyboard Navigation, Tree `aria-expanded` & A11y Polish | `DR` | Done | `dr/u4-next` (PR #8) |
-| **`Q1`** | [x] Adversarial PDF Fixture Matrix & Browser UI Verification | `DR` | In Review | `dr/q1-next` (PR #9) |
-| **`Q2`** | Final `README.md` & Release Readiness Pass | Unassigned | Blocked by `Q1` | — |
+| **`Q1`** | [x] Adversarial PDF Fixture Matrix & Browser UI Verification | `DR` | Done | `dr/q1-next` (PR #9) |
+| **`Q2`** | [x] Final `README.md` & Release Readiness Pass | `DR` | Done | `dr/q2-next` (PR #10) |
 
 ---
 

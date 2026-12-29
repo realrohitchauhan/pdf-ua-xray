@@ -267,3 +267,21 @@ This log coordinates work between **Account 1 (`RC`)** and **Account 2 (`DR`)** 
 - **Known Gaps / Notes for Next Agent**:
   - Complete `Q2` final `README.md` & release readiness pass (syncing `README.md` with `C4`, `U2`–`U4`, and `Q1`).
 - **Recommended Next Ticket**: `Q2`.
+
+### 2026-12-28 — `Q2` (`DR`) — Final `README.md` & Release Readiness Pass
+- **Branch / PR**: `dr/q2-next` -> PR #10 (`rebased onto main after C4 #6, U2 #12, U3 #7, U4 #8, and Q1 #9`)
+- **Summary**:
+  - Rewrote `README.md` with the complete 20-rule catalog verified against `src/core/`, 3-pane workbench overview (covering `U2` bidirectional sync, `U3` edge-case diagnostics & font/`/ToUnicode` views, `U4` WAI-ARIA TreeView & live regions, and `C4` Web Worker + `>150 MB` guard), full architecture map (`src/core/`, `src/ui/`, `src/components/ui/`, `tests/core/`, `tests/ui/`), honest v1 out-of-scope limits, browser RAM boundaries (`<=50 MB` / `>50 MB` / `>150 MB`), local usage (`npm ci`, `npm run verify`, `npm run preview`), zero-backend privacy verification steps, and verified relative doc links (`SPEC.md`, `AGENTS.md`, `BOARD.md`, `HANDOFF.md`).
+  - Audited `src/` for zero network APIs (`fetch`, `XMLHttpRequest`, `WebSocket`, `sendBeacon`) and audited docs for dead links and placeholder text (`TODO`/`FIXME`/`TBD`/`LIVE_URL`/`example.com`) — all clean.
+  - Updated `BOARD.md` marking `T0` (#1), `C1` (#2), `U1` (#3), `C2` (#4), `C3` (#5), `C4` (#6), `U2` (#12), `U3` (#7), `U4` (#8), `Q1` (#9), and `Q2` (#10) as `Done`.
+- **Files Changed**:
+  - `README.md` — production release documentation & full rule catalog synced with `main`.
+  - `BOARD.md` — final delivery board sync (`T0`–`Q2` Done).
+  - `HANDOFF.md` — appended Q2 release-readiness session log.
+- **Verification**:
+  - `npm run verify` -> PASS (`tsc -b`, `eslint .` with `react-hooks/set-state-in-effect: error`, `vitest run`: 10 files / 63 tests passed, `vite build`).
+  - Zero-backend static check -> PASS (zero `fetch`/`XHR`/`WebSocket`/`sendBeacon` in `src/`).
+  - Doc link & placeholder check -> PASS (all relative markdown links resolve; zero placeholders).
+- **Known Gaps / Notes for Next Agent**:
+  - All planned v1 tickets (`T0`, `C1`–`C4`, `U1`–`U4`, `Q1`–`Q2`) are verified and complete. Duplicate/superseded open PR `#11` (`rohit/c4-samples-worker`) remains open on GitHub for manual close if desired.
+- **Recommended Next Ticket**: Release complete.
