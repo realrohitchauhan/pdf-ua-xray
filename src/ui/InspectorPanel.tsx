@@ -14,6 +14,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  getEdgeCaseDiagnostic,
+  isQuickFixSupported,
+  summarizeFontStatus,
+} from "@/core/diagnostics";
 import type { UiStrings } from "@/core/i18n";
 import type {
   AuditIssue,
@@ -23,6 +28,7 @@ import type {
   ScreenReaderItem,
 } from "@/core/types";
 import { cn } from "@/lib/utils";
+import { EdgeCaseBanner } from "@/ui/EdgeCaseBanner";
 import {
   advanceScreenReaderPlayback,
   patchQuickFixDraft,
@@ -148,7 +154,12 @@ export function InspectorPanel({
     scrollElementIntoViewSafely(altFieldRefs.current.get(selectedTagId));
   }, [activeTab, selectedTagId, report]);
 
+  const edgeCaseDiagnostic = getEdgeCaseDiagnostic(report);
+  const quickFixAllowed = isQuickFixSupported(report);
+  const fontSummary = summarizeFontStatus(report);
+
   const handleSubmitQuickFix = async () => {
+    if (!quickFixAllowed) return;
     const mappedAlts: Record<string, string> = {};
     if (report) {
       for (const fig of report.missingAltFigures) {
@@ -260,6 +271,14 @@ export function InspectorPanel({
 
         {/* TAB 1: Audit Issues */}
         <TabsContent value="issues" className="p-3 space-y-2.5">
+          {edgeCaseDiagnostic && (
+            <EdgeCaseBanner
+              diagnostic={edgeCaseDiagnostic}
+              strings={strings}
+              compact
+            />
+          )}
+
           <div className="space-y-2">
             <Input
               id="issue-search-input"
@@ -369,27 +388,45 @@ export function InspectorPanel({
                   </p>
 
                   {issue.contrast && (
-                    <div className="mt-1.5 flex items-center gap-2 font-mono text-[10px] text-[#475569]">
-                      <span
-                        className="inline-block h-3 w-3 rounded-[2px] border border-[#94A3B8]"
-                        style={{ backgroundColor: issue.contrast.fgHex }}
-                        title={`FG ${issue.contrast.fgHex}`}
-                      />
-                      <span>{issue.contrast.fgHex}</span>
-                      <span>on</span>
-                      <span
-                        className="inline-block h-3 w-3 rounded-[2px] border border-[#94A3B8]"
-                        style={{ backgroundColor: issue.contrast.bgHex }}
-                        title={`BG ${issue.contrast.bgHex}`}
-                      />
-                      <span>{issue.contrast.bgHex}</span>
-                      <span className="font-semibold text-[#991B1B] ml-auto tabular-nums">
-                        {issue.contrast.ratio}:1
-                      </span>
+                    <div className="mt-1.5 space-y-1">
+                      <div className="flex items-center gap-2 font-mono text-[10px] text-[#475569]">
+                        <span
+                          className="inline-block h-3 w-3 rounded-[2px] border border-[#94A3B8]"
+                          style={{ backgroundColor: issue.contrast.fgHex }}
+                          title={`FG ${issue.contrast.fgHex}`}
+                        />
+                        <span>{issue.contrast.fgHex}</span>
+                        <span>on</span>
+                        <span
+                          className="inline-block h-3 w-3 rounded-[2px] border border-[#94A3B8]"
+                          style={{ backgroundColor: issue.contrast.bgHex }}
+                          title={`BG ${issue.contrast.bgHex}`}
+                        />
+                        <span>{issue.contrast.bgHex}</span>
+                        <span
+                          className={cn(
+                            "font-semibold ml-auto tabular-nums",
+                            issue.severity === "fail"
+                              ? "text-[#991B1B]"
+                              : "text-[#92400E]",
+                          )}
+                        >
+                          {issue.contrast.ratio}:1
+                        </span>
+                      </div>
+                      {issue.contrast.confidence === "low" && issue.contrast.advisory && (
+                        <div className="flex items-start gap-1.5 rounded-[3px] border border-[#FCD34D] bg-[#FFFBEB] px-1.5 py-1 text-[10px] text-[#92400E]">
+                          <AlertTriangle className="h-3 w-3 shrink-0 mt-0.5" aria-hidden="true" />
+                          <span>
+                            <span className="font-semibold">{strings.contrastAdvisoryLabel}:</span>{" "}
+                            {issue.contrast.advisory}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   )}
 
-                  {issue.fixable && issue.severity !== "pass" && (
+                  {issue.fixable && issue.severity !== "pass" && quickFixAllowed && (
                     <div className="mt-1.5 text-[10px] font-medium text-[#0F766E] flex items-center gap-1">
                       <Wrench className="h-3 w-3" />
                       Fixable in Quick-Fix tab
@@ -399,6 +436,71 @@ export function InspectorPanel({
               );
             })}
           </div>
+
+          {report && (
+            <section
+              aria-label={strings.fontInspectorHeading}
+              data-testid="font-inspector-card"
+              className="rounded-[4px] border border-[#CBD5E1] bg-[#F8FAFC] p-2.5 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#334155]">
+                  {strings.fontInspectorHeading}
+                </h3>
+                <span className="font-mono text-[10px] text-[#64748B] tabular-nums">
+                  {fontSummary.total}
+                </span>
+              </div>
+
+              {fontSummary.fonts.length === 0 ? (
+                <p className="text-[11px] text-[#64748B]">{strings.fontNoneFound}</p>
+              ) : (
+                <ul className="divide-y divide-[#E2E8F0] rounded-[4px] border border-[#E2E8F0] bg-white">
+                  {fontSummary.fonts.map((font) => (
+                    <li
+                      key={`${font.page}-${font.name}-${font.baseFont}`}
+                      className="px-2 py-1.5 text-[10px] flex flex-wrap items-center justify-between gap-1.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-mono font-semibold text-[#0F172A] truncate">
+                          {font.baseFont}
+                        </div>
+                        <div className="font-mono text-[9px] text-[#64748B] tabular-nums">
+                          {font.subtype} · p.{font.page}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <Badge
+                          variant={
+                            font.isEmbedded
+                              ? "pass"
+                              : font.isStandard14
+                                ? "warn"
+                                : "fail"
+                          }
+                        >
+                          {font.isEmbedded
+                            ? strings.fontEmbedded
+                            : font.isStandard14
+                              ? strings.fontStd14Warn
+                              : strings.fontUnembedded}
+                        </Badge>
+                        <Badge
+                          variant={font.hasExtractableEncoding ? "pass" : "fail"}
+                        >
+                          {font.hasToUnicode
+                            ? strings.fontUnicodeOk
+                            : font.hasExtractableEncoding
+                              ? strings.fontStdEncoding
+                              : strings.fontUnicodeMissing}
+                        </Badge>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
         </TabsContent>
 
         {/* TAB 2: Live Screen-Reader Simulator */}
@@ -531,162 +633,175 @@ export function InspectorPanel({
             </p>
           </div>
 
-          <div className="space-y-3 rounded-[4px] border border-[#CBD5E1] bg-[#F8FAFC] p-3">
-            <div className="space-y-1">
-              <label
-                htmlFor="qf-title"
-                className="block text-[11px] font-medium text-[#334155]"
-              >
-                {strings.fieldDocTitle}
-              </label>
-              <Input
-                id="qf-title"
-                value={docTitle}
-                onChange={(e) =>
-                  setQuickFixDraft((prev) =>
-                    patchQuickFixDraft(prev, report, {
-                      docTitle: e.target.value,
-                    }),
-                  )
-                }
-                placeholder="e.g. Corporate Invoice INV-2026-0419"
-              />
-            </div>
+          {edgeCaseDiagnostic && (
+            <EdgeCaseBanner
+              diagnostic={edgeCaseDiagnostic}
+              strings={strings}
+              compact
+            />
+          )}
 
-            <label className="flex items-center gap-2 text-[11px] text-[#0F172A] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={displayDocTitle}
-                onChange={(e) =>
-                  setQuickFixDraft((prev) =>
-                    patchQuickFixDraft(prev, report, {
-                      displayDocTitle: e.target.checked,
-                    }),
-                  )
-                }
-                className="h-3.5 w-3.5 accent-[#0F766E] rounded-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
-              />
-              <span>{strings.fieldDisplayDocTitle}</span>
-            </label>
-
-            <div className="space-y-1">
-              <label
-                htmlFor="qf-lang"
-                className="block text-[11px] font-medium text-[#334155]"
-              >
-                {strings.fieldLang}
-              </label>
-              <Input
-                id="qf-lang"
-                value={lang}
-                onChange={(e) =>
-                  setQuickFixDraft((prev) =>
-                    patchQuickFixDraft(prev, report, { lang: e.target.value }),
-                  )
-                }
-                placeholder="en-US"
-                className="font-mono"
-              />
-              <div className="flex flex-wrap gap-1 pt-0.5">
-                {LANG_PRESETS.map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    aria-pressed={lang === preset}
-                    onClick={() =>
-                      setQuickFixDraft((prev) =>
-                        patchQuickFixDraft(prev, report, { lang: preset }),
-                      )
-                    }
-                    className={cn(
-                      "rounded-[3px] border px-1.5 py-0.5 font-mono text-[10px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]",
-                      lang === preset
-                        ? "border-[#0F766E] bg-[#F0FDFA] text-[#0F766E]"
-                        : "border-[#CBD5E1] bg-white text-[#475569] hover:bg-[#F1F5F9]",
-                    )}
-                  >
-                    {preset}
-                  </button>
-                ))}
+          <fieldset
+            disabled={!quickFixAllowed || isPatching}
+            className="space-y-3 disabled:opacity-60"
+          >
+            <div className="space-y-3 rounded-[4px] border border-[#CBD5E1] bg-[#F8FAFC] p-3">
+              <div className="space-y-1">
+                <label
+                  htmlFor="qf-title"
+                  className="block text-[11px] font-medium text-[#334155]"
+                >
+                  {strings.fieldDocTitle}
+                </label>
+                <Input
+                  id="qf-title"
+                  value={docTitle}
+                  onChange={(e) =>
+                    setQuickFixDraft((prev) =>
+                      patchQuickFixDraft(prev, report, {
+                        docTitle: e.target.value,
+                      }),
+                    )
+                  }
+                  placeholder="e.g. Corporate Invoice INV-2026-0419"
+                />
               </div>
-            </div>
 
-            <label className="flex items-center gap-2 text-[11px] text-[#0F172A] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={setPdfuaid}
-                onChange={(e) =>
-                  setQuickFixDraft((prev) =>
-                    patchQuickFixDraft(prev, report, {
-                      setPdfuaid: e.target.checked,
-                    }),
-                  )
-                }
-                className="h-3.5 w-3.5 accent-[#0F766E] rounded-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
-              />
-              <span>{strings.fieldPdfuaid}</span>
-            </label>
-          </div>
+              <label className="flex items-center gap-2 text-[11px] text-[#0F172A] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={displayDocTitle}
+                  onChange={(e) =>
+                    setQuickFixDraft((prev) =>
+                      patchQuickFixDraft(prev, report, {
+                        displayDocTitle: e.target.checked,
+                      }),
+                    )
+                  }
+                  className="h-3.5 w-3.5 accent-[#0F766E] rounded-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                />
+                <span>{strings.fieldDisplayDocTitle}</span>
+              </label>
 
-          <div className="space-y-2 rounded-[4px] border border-[#CBD5E1] bg-[#F8FAFC] p-3">
-            <div className="text-[11px] font-medium text-[#334155]">
-              {strings.fieldAltTexts}
-            </div>
-            {!report || report.missingAltFigures.length === 0 ? (
-              <p className="text-[11px] text-[#065F46]">{strings.noMissingAlt}</p>
-            ) : (
-              report.missingAltFigures.map((fig) => {
-                const isSelectedFigure = fig.tagNodeId === selectedTagId;
-                return (
-                  <div
-                    key={fig.tagNodeId}
-                    ref={(el) => {
-                      if (el) {
-                        altFieldRefs.current.set(fig.tagNodeId, el);
-                      } else {
-                        altFieldRefs.current.delete(fig.tagNodeId);
-                      }
-                    }}
-                    data-qf-alt-tag={fig.tagNodeId}
-                    className={cn(
-                      "space-y-1 rounded-[4px] transition-colors",
-                      isSelectedFigure
-                        ? "border border-[#0F766E] bg-[#F0FDFA] p-2"
-                        : "",
-                    )}
-                  >
-                    <label
-                      htmlFor={`qf-alt-${fig.tagNodeId}`}
-                      className="block font-mono text-[10px] text-[#475569] tabular-nums"
-                    >
-                      {fig.label} (p.{fig.page})
-                    </label>
-                    <Input
-                      id={`qf-alt-${fig.tagNodeId}`}
-                      value={altInputs[fig.tagNodeId] ?? ""}
-                      onFocus={() =>
-                        onFocusAltFigure?.(fig.tagNodeId, fig.page)
-                      }
-                      onChange={(e) =>
+              <div className="space-y-1">
+                <label
+                  htmlFor="qf-lang"
+                  className="block text-[11px] font-medium text-[#334155]"
+                >
+                  {strings.fieldLang}
+                </label>
+                <Input
+                  id="qf-lang"
+                  value={lang}
+                  onChange={(e) =>
+                    setQuickFixDraft((prev) =>
+                      patchQuickFixDraft(prev, report, { lang: e.target.value }),
+                    )
+                  }
+                  placeholder="en-US"
+                  className="font-mono"
+                />
+                <div className="flex flex-wrap gap-1 pt-0.5">
+                  {LANG_PRESETS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      aria-pressed={lang === preset}
+                      onClick={() =>
                         setQuickFixDraft((prev) =>
-                          patchQuickFixDraft(prev, report, {
-                            altEntry: [fig.tagNodeId, e.target.value],
-                          }),
+                          patchQuickFixDraft(prev, report, { lang: preset }),
                         )
                       }
-                      placeholder="Describe this figure concisely..."
-                    />
-                  </div>
-                );
-              })
-            )}
-          </div>
+                      className={cn(
+                        "rounded-[3px] border px-1.5 py-0.5 font-mono text-[10px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] disabled:cursor-not-allowed",
+                        lang === preset
+                          ? "border-[#0F766E] bg-[#F0FDFA] text-[#0F766E]"
+                          : "border-[#CBD5E1] bg-white text-[#475569] hover:bg-[#F1F5F9]",
+                      )}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 text-[11px] text-[#0F172A] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={setPdfuaid}
+                  onChange={(e) =>
+                    setQuickFixDraft((prev) =>
+                      patchQuickFixDraft(prev, report, {
+                        setPdfuaid: e.target.checked,
+                      }),
+                    )
+                  }
+                  className="h-3.5 w-3.5 accent-[#0F766E] rounded-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                />
+                <span>{strings.fieldPdfuaid}</span>
+              </label>
+            </div>
+
+            <div className="space-y-2 rounded-[4px] border border-[#CBD5E1] bg-[#F8FAFC] p-3">
+              <div className="text-[11px] font-medium text-[#334155]">
+                {strings.fieldAltTexts}
+              </div>
+              {!report || report.missingAltFigures.length === 0 ? (
+                <p className="text-[11px] text-[#065F46]">{strings.noMissingAlt}</p>
+              ) : (
+                report.missingAltFigures.map((fig) => {
+                  const isSelectedFigure = fig.tagNodeId === selectedTagId;
+                  return (
+                    <div
+                      key={fig.tagNodeId}
+                      ref={(el) => {
+                        if (el) {
+                          altFieldRefs.current.set(fig.tagNodeId, el);
+                        } else {
+                          altFieldRefs.current.delete(fig.tagNodeId);
+                        }
+                      }}
+                      data-qf-alt-tag={fig.tagNodeId}
+                      className={cn(
+                        "space-y-1 rounded-[4px] transition-colors",
+                        isSelectedFigure
+                          ? "border border-[#0F766E] bg-[#F0FDFA] p-2"
+                          : "",
+                      )}
+                    >
+                      <label
+                        htmlFor={`qf-alt-${fig.tagNodeId}`}
+                        className="block font-mono text-[10px] text-[#475569] tabular-nums"
+                      >
+                        {fig.label} (p.{fig.page})
+                      </label>
+                      <Input
+                        id={`qf-alt-${fig.tagNodeId}`}
+                        value={altInputs[fig.tagNodeId] ?? ""}
+                        onFocus={() =>
+                          onFocusAltFigure?.(fig.tagNodeId, fig.page)
+                        }
+                        onChange={(e) =>
+                          setQuickFixDraft((prev) =>
+                            patchQuickFixDraft(prev, report, {
+                              altEntry: [fig.tagNodeId, e.target.value],
+                            }),
+                          )
+                        }
+                        placeholder="Describe this figure concisely..."
+                      />
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </fieldset>
 
           <div className="flex flex-col gap-2 pt-1">
             <Button
               variant="default"
               onClick={() => void handleSubmitQuickFix()}
-              disabled={!report || isPatching}
+              disabled={!quickFixAllowed || isPatching}
             >
               <Wrench className="h-3.5 w-3.5" />
               {isPatching ? "Patching..." : strings.btnApplyReaudit}
@@ -694,7 +809,7 @@ export function InspectorPanel({
             <Button
               variant="secondary"
               onClick={onDownloadPatched}
-              disabled={!report}
+              disabled={!quickFixAllowed}
             >
               <Download className="h-3.5 w-3.5" />
               {strings.btnDownloadPatched}

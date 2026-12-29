@@ -61,6 +61,26 @@ export interface UiStrings {
   contrastPending: string;
   contrastComplete: string;
   patchedBadge: string;
+  diagMalformedTitle: string;
+  diagEncryptedTitle: string;
+  diagScannedTitle: string;
+  diagQuickFixDisabled: string;
+  diagRemediationLabel: string;
+  highMemoryTitle: string;
+  highMemoryBody: string;
+  highMemoryConfirm: string;
+  highMemoryCancel: string;
+  metaFontEmbedding: string;
+  metaToUnicode: string;
+  fontInspectorHeading: string;
+  fontNoneFound: string;
+  fontEmbedded: string;
+  fontUnembedded: string;
+  fontStd14Warn: string;
+  fontUnicodeOk: string;
+  fontStdEncoding: string;
+  fontUnicodeMissing: string;
+  contrastAdvisoryLabel: string;
 }
 
 const EN: UiStrings = {
@@ -129,6 +149,27 @@ const EN: UiStrings = {
   contrastPending: "Contrast sampling ready",
   contrastComplete: "WCAG 2.2 AA contrast sampled",
   patchedBadge: "Patched in memory",
+  diagMalformedTitle: "Malformed or unreadable PDF",
+  diagEncryptedTitle: "Encrypted / password-protected PDF",
+  diagScannedTitle: "Scanned / image-only PDF (OCR required)",
+  diagQuickFixDisabled: "Quick-Fix disabled — structurally unsupported for in-browser patching.",
+  diagRemediationLabel: "Remediation",
+  highMemoryTitle: "High memory guard (>150 MB)",
+  highMemoryBody:
+    "Parsing this PDF locally may exceed browser tab memory limits. Confirm before loading bytes into memory.",
+  highMemoryConfirm: "Parse Anyway",
+  highMemoryCancel: "Cancel",
+  metaFontEmbedding: "Font Embedding",
+  metaToUnicode: "/ToUnicode CMap",
+  fontInspectorHeading: "Font Embedding & /ToUnicode Status",
+  fontNoneFound: "No font dictionaries detected in document pages.",
+  fontEmbedded: "Embedded",
+  fontUnembedded: "Missing",
+  fontStd14Warn: "Std 14 (unembedded)",
+  fontUnicodeOk: "ToUnicode",
+  fontStdEncoding: "Std Encoding",
+  fontUnicodeMissing: "Unmapped",
+  contrastAdvisoryLabel: "Low confidence",
 };
 
 const DE: UiStrings = {
@@ -180,6 +221,27 @@ const DE: UiStrings = {
   copied: "Kopiert",
   pageLabel: "Seite",
   patchedBadge: "Lokal gepatcht",
+  diagMalformedTitle: "Beschädigte oder unlesbare PDF-Datei",
+  diagEncryptedTitle: "Verschlüsselte / passwortgeschützte PDF-Datei",
+  diagScannedTitle: "Gescannte / reine Bild-PDF (OCR erforderlich)",
+  diagQuickFixDisabled: "Schnellkorrektur deaktiviert — strukturell nicht im Browser patchbar.",
+  diagRemediationLabel: "Abhilfe",
+  highMemoryTitle: "Speicherschutz (>150 MB)",
+  highMemoryBody:
+    "Das lokale Laden kann das Browser-Speicherlimit überschreiten. Bitte vor dem Analysieren bestätigen.",
+  highMemoryConfirm: "Trotzdem analysieren",
+  highMemoryCancel: "Abbrechen",
+  metaFontEmbedding: "Schrifteinbettung",
+  metaToUnicode: "/ToUnicode-CMap",
+  fontInspectorHeading: "Schrifteinbettung & /ToUnicode-Status",
+  fontNoneFound: "Keine Schrift-Dictionaries auf den Seiten gefunden.",
+  fontEmbedded: "Eingebettet",
+  fontUnembedded: "Fehlt",
+  fontStd14Warn: "Std 14 (nicht eingebettet)",
+  fontUnicodeOk: "ToUnicode",
+  fontStdEncoding: "Std-Kodierung",
+  fontUnicodeMissing: "Nicht zugeordnet",
+  contrastAdvisoryLabel: "Geringe Sicherheit",
 };
 
 const FR: UiStrings = {
@@ -231,6 +293,27 @@ const FR: UiStrings = {
   copied: "Copié",
   pageLabel: "Page",
   patchedBadge: "Corrigé en mémoire",
+  diagMalformedTitle: "PDF corrompu ou illisible",
+  diagEncryptedTitle: "PDF chiffré / protégé par mot de passe",
+  diagScannedTitle: "PDF numérisé / image uniquement (OCR requis)",
+  diagQuickFixDisabled: "Correction rapide désactivée — non pris en charge structurellement.",
+  diagRemediationLabel: "Solution",
+  highMemoryTitle: "Garde-fou mémoire (>150 Mo)",
+  highMemoryBody:
+    "L’analyse locale peut dépasser la mémoire disponible de l’onglet. Confirmez avant le chargement.",
+  highMemoryConfirm: "Analyser quand même",
+  highMemoryCancel: "Annuler",
+  metaFontEmbedding: "Incorporation polices",
+  metaToUnicode: "CMap /ToUnicode",
+  fontInspectorHeading: "Incorporation des polices & /ToUnicode",
+  fontNoneFound: "Aucun dictionnaire de police détecté sur les pages.",
+  fontEmbedded: "Incorporée",
+  fontUnembedded: "Absente",
+  fontStd14Warn: "Std 14 (non incorp.)",
+  fontUnicodeOk: "ToUnicode",
+  fontStdEncoding: "Encodage Std",
+  fontUnicodeMissing: "Non mappée",
+  contrastAdvisoryLabel: "Fiabilité faible",
 };
 
 const ES: UiStrings = {
@@ -282,6 +365,27 @@ const ES: UiStrings = {
   copied: "Copiado",
   pageLabel: "Página",
   patchedBadge: "Parcheado en memoria",
+  diagMalformedTitle: "PDF dañado o ilegible",
+  diagEncryptedTitle: "PDF cifrado / protegido con contraseña",
+  diagScannedTitle: "PDF escaneado / solo imagen (OCR requerido)",
+  diagQuickFixDisabled: "Corrección rápida deshabilitada — no compatible estructuralmente.",
+  diagRemediationLabel: "Remediación",
+  highMemoryTitle: "Protección de memoria (>150 MB)",
+  highMemoryBody:
+    "Analizar este archivo localmente puede superar la memoria de la pestaña. Confirme antes de cargarlo.",
+  highMemoryConfirm: "Analizar igualmente",
+  highMemoryCancel: "Cancelar",
+  metaFontEmbedding: "Incrustación fuentes",
+  metaToUnicode: "CMap /ToUnicode",
+  fontInspectorHeading: "Incrustación de fuentes y /ToUnicode",
+  fontNoneFound: "No se detectaron diccionarios de fuentes en las páginas.",
+  fontEmbedded: "Incrustada",
+  fontUnembedded: "Falta",
+  fontStd14Warn: "Std 14 (no incrust.)",
+  fontUnicodeOk: "ToUnicode",
+  fontStdEncoding: "Codif. Std",
+  fontUnicodeMissing: "Sin mapa",
+  contrastAdvisoryLabel: "Confianza baja",
 };
 
 export const UI_STRINGS: Record<Locale, UiStrings> = {

@@ -8,16 +8,9 @@ import {
   PDFRef,
 } from "pdf-lib";
 
-export interface FontAuditEntry {
-  name: string;
-  baseFont: string;
-  subtype: string;
-  page: number;
-  isStandard14: boolean;
-  isEmbedded: boolean;
-  hasToUnicode: boolean;
-  hasExtractableEncoding: boolean;
-}
+import type { FontAuditEntry } from "./types";
+
+export type { FontAuditEntry };
 
 const STANDARD_14_NAMES = new Set([
   "Courier",

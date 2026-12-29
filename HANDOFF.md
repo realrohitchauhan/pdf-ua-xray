@@ -148,7 +148,7 @@ This log coordinates work between **Account 1 (`RC`)** and **Account 2 (`DR`)** 
 - **Recommended Next Ticket**: `C4` (Browser RAM `150 MB` guard & Web Worker) or `U2` (`InspectorPanel` state refactor).
 
 ### 2026-12-28 — `C4` (`DR`) — Browser RAM Boundaries (`150 MB` Guard), Buffer Reuse & Web Worker
-- **Branch / PR**: `dr/c4-next` -> PR pending creation to `main`
+- **Branch / PR**: `dr/c4-next` -> PR #6 (`merged`)
 - **Summary**:
   - Added `src/core/memory.ts` with `LARGE_FILE_WARNING_BYTES` (`50 MB`), `HARD_GUARD_FILE_BYTES` (`150 MB`), `assessPdfMemory()`, `createTransferableBufferCopy()`, `toStandaloneArrayBuffer()`, `cleanupPdfPage()`, and `destroyPdfLoadingTask()`.
   - Added `src/core/workerProtocol.ts` (`PdfWorkerRequest` / `PdfWorkerResponse` / `executePdfWorkerRequest`), `src/core/pdfWorker.ts` (locally bundled Vite module worker `dist/assets/pdfWorker-*.js`), and `src/core/pdfWorkerClient.ts` (`createPdfWorkerClient`, `auditPdfInWorker`, `applyQuickFixInWorker`, `terminatePdfWorker`) with zero-copy `ArrayBuffer` transfers and clean main-thread fallback when `Worker` is unavailable or fails.
@@ -172,7 +172,7 @@ This log coordinates work between **Account 1 (`RC`)** and **Account 2 (`DR`)** 
 - **Recommended Next Ticket**: `U2` or `U3`.
 
 ### 2026-12-29 — `U2` (`DR`) — `InspectorPanel` State Refactor & Synced 3-Pane Highlighting
-- **Branch / PR**: `dr/u2-next` -> PR pending creation to `main`
+- **Branch / PR**: `dr/u2-next` -> PR #12 (`merged`)
 - **Summary**:
   - Added pure derived Quick-Fix form and Screen-Reader playback helpers in `src/ui/inspectorState.ts` so `InspectorPanel.tsx` derives form defaults from `report.metadata`, preserves user edits across `mergeContrastFindings`, resets cleanly on new document/re-audit loads, and steps screen-reader playback via `setTimeout` without synchronous `setState` in `useEffect`.
   - Removed the temporary `"react-hooks/set-state-in-effect": "off"` override in `eslint.config.js` (now enforced as `"error"`), and eliminated the synchronous `setLoadedDoc(null)` call inside `PdfCanvasPanel.tsx`'s load `useEffect` (deriving `activeDoc`, `activePageDims`, and `activeRenderError` from `pdfBytes`).
@@ -196,5 +196,27 @@ This log coordinates work between **Account 1 (`RC`)** and **Account 2 (`DR`)** 
   - `U3` (edge-case diagnostics UI & font/Unicode inspector views) and `U4` (roving arrow-key navigation across `TagTreePanel` items & live-region announcements) remain open.
 - **Recommended Next Ticket**: `U3` or `U4`.
 
-
-
+### 2026-12-28 — `U3` (`DR`) — Edge-Case Diagnostics UI & Font/Unicode Inspector Views
+- **Branch / PR**: `dr/u3-next` -> PR #7 (`rebased onto main after C4 PR #6 and U2 PR #12`)
+- **Summary**:
+  - Added `src/core/diagnostics.ts` with pure helpers (`HIGH_MEMORY_GUARD_BYTES` = 150 MB, `requiresHighMemoryGuard`, `getEdgeCaseDiagnostic`, `isQuickFixSupported`, `summarizeFontStatus`) supporting both live reports and fallback detection from imported JSON reports.
+  - Moved `FontAuditEntry` to `src/core/types.ts` (re-exported from `src/core/fonts.ts`) and attached `fonts: docFonts` to `AuditReport` in `src/core/auditor.ts`.
+  - Added localized `EN`/`DE`/`FR`/`ES` strings in `src/core/i18n.ts` for malformed/encrypted/scanned diagnostics, `>150 MB` RAM guard, font embedding & `/ToUnicode` status labels, and contrast low-confidence advisories.
+  - Created flat, light-mode `src/ui/EdgeCaseBanner.tsx` exporting `EdgeCaseBanner` (`role="alert"`, `PDFUA-PARSE-001` / `PDFUA-SEC-001` / `PDFUA-SCAN-001`) and `HighMemoryGuardBanner` (`role="alertdialog"` for `>150 MB` files before `file.arrayBuffer()`, displaying estimated peak RAM from `assessPdfMemory`).
+  - Updated `src/ui/TagTreePanel.tsx` to display `Font Embedding` and `/ToUnicode CMap` metadata summary rows while preserving `U2` ancestor auto-expansion and auto-scroll.
+  - Updated `src/ui/InspectorPanel.tsx` to render `EdgeCaseBanner` in Issues & Quick-Fix tabs, disable Quick-Fix form fields (`<fieldset>`) and action buttons when structurally unsupported, show the `Font Embedding & /ToUnicode Status` inspector card, and render `C3` low-confidence contrast advisories while preserving `U2` derived state (`inspectorState.ts`) and 3-pane sync (`paneSync.ts`).
+  - Wired `HighMemoryGuardBanner`, `EdgeCaseBanner`, `Escape` dismissal, and `isQuickFixSupported` handler guards alongside `C4` (`assessPdfMemory` + Web Worker) and `U2` (`paneSync`) in `src/App.tsx`.
+  - Added 5 unit tests in `tests/core/u3-diagnostics.test.ts` covering the `>150 MB` guard boundary, malformed/encrypted/scanned diagnostics & Quick-Fix gating, imported JSON fallback, font embedding / `/ToUnicode` states, and `EN`/`DE`/`FR`/`ES` i18n coverage.
+- **Files Changed**:
+  - `src/core/types.ts`, `src/core/fonts.ts`, `src/core/auditor.ts` — expose `FontAuditEntry` and `report.fonts`.
+  - `src/core/diagnostics.ts` — pure diagnostic, Quick-Fix guard, RAM threshold, and font summary helpers.
+  - `src/core/i18n.ts` — `EN`/`DE`/`FR`/`ES` strings for `U3`.
+  - `src/ui/EdgeCaseBanner.tsx` — flat diagnostic & `>150 MB` guard confirmation banners.
+  - `src/ui/TagTreePanel.tsx`, `src/ui/InspectorPanel.tsx`, `src/App.tsx` — wired banners, Quick-Fix disabling, contrast advisory, and font/Unicode views.
+  - `tests/core/u3-diagnostics.test.ts` — 5 unit tests for `U3`.
+  - `BOARD.md`, `HANDOFF.md` — marked `U2` Done (PR #12), set `U3` In Review (PR #7), and logged handoff.
+- **Verification**:
+  - `npm run verify` -> PASS (`tsc -b`, `eslint .`, `vitest run`: 8 files / 41 tests passed, `vite build`).
+- **Known Gaps / Notes for Next Agent**:
+  - `U4` (keyboard roving tabindex & live-region announcements) remains ready.
+- **Recommended Next Ticket**: `U4`.

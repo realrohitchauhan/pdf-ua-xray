@@ -21,8 +21,8 @@ The tickets below reconcile `T0` tooling/docs on top of `main` and break down th
 | **`C3`** | [x] Font Embedding, `/ToUnicode` CMap Audit & Contrast Hardening | `DR` | Done | `dr/c3-next` (PR #5) |
 | **`C4`** | [x] Browser RAM Boundaries (`150 MB` Guard), Buffer Reuse & Web Worker | `DR` | Done | `dr/c4-next` (PR #6) |
 | **`U1`** | [x] Industrial Teal (`#0F766E`) Accent Alignment, Mobile & A11y Polish | `DR` | Done | `dr/u1-ui-craft-a11y` (PR #3) |
-| **`U2`** | [x] `InspectorPanel` State Refactor & Synced 3-Pane Highlighting | `DR` | In Review | `dr/u2-next` |
-| **`U3`** | Edge-Case Diagnostics UI & Font/Unicode Inspector Views | Unassigned | Blocked by `C3` | — |
+| **`U2`** | [x] `InspectorPanel` State Refactor & Synced 3-Pane Highlighting | `DR` | Done | `dr/u2-next` (PR #12) |
+| **`U3`** | [x] Edge-Case Diagnostics UI & Font/Unicode Inspector Views | `DR` | In Review | `dr/u3-next` (PR #7) |
 | **`U4`** | Workbench Keyboard Navigation, Tree `aria-expanded` & A11y Polish | Unassigned | Ready | — |
 | **`Q1`** | Adversarial PDF Fixture Matrix & Browser UI Verification | Unassigned | Blocked by `C1`–`C4`, `U1`–`U4` | — |
 | **`Q2`** | Final `README.md` & Release Readiness Pass | Unassigned | Blocked by `Q1` | — |

@@ -142,6 +142,17 @@ export interface AuditSummary {
   contrastChecked: boolean;
 }
 
+export interface FontAuditEntry {
+  name: string;
+  baseFont: string;
+  subtype: string;
+  page: number;
+  isStandard14: boolean;
+  isEmbedded: boolean;
+  hasToUnicode: boolean;
+  hasExtractableEncoding: boolean;
+}
+
 export interface AuditReport {
   generatedAt: string;
   engineVersion: string;
@@ -154,6 +165,7 @@ export interface AuditReport {
   missingAltFigures: MissingAltFigure[];
   pageSizes: Array<{ page: number; widthPt: number; heightPt: number }>;
   classification?: PdfPreflightClassification;
+  fonts?: FontAuditEntry[];
 }
 
 export interface QuickFixPayload {
