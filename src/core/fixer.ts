@@ -3,6 +3,7 @@ import {
   PDFBool,
   PDFDict,
   PDFDocument,
+  PDFHexString,
   PDFName,
   PDFObject,
   PDFRef,
@@ -77,6 +78,8 @@ function attachUncompressedXmp(pdfDoc: PDFDocument, xmpXml: string): void {
  * Traverses /StructTreeRoot in the exact same DFS order as auditor.ts
  * and patches /Alt text strings onto matching /Figure elements.
  */
+const MAX_TREE_DEPTH = 256;
+
 function patchFigureAltTexts(
   pdfDoc: PDFDocument,
   altTexts: Record<string, string>,
@@ -85,9 +88,11 @@ function patchFigureAltTexts(
   if (!structRoot) return;
 
   const visited = new Set<string>();
+  const visitedDicts = new WeakSet<PDFDict>();
   let nodeCounter = 0;
 
-  const visit = (raw: PDFObject | undefined): void => {
+  const visit = (raw: PDFObject | undefined, depth: number): void => {
+    if (depth > MAX_TREE_DEPTH) return;
     const objectNumber = raw instanceof PDFRef ? raw.objectNumber : undefined;
     if (raw instanceof PDFRef) {
       const key = raw.toString();
@@ -97,6 +102,8 @@ function patchFigureAltTexts(
 
     const resolved = raw ? pdfDoc.context.lookup(raw) : undefined;
     if (!(resolved instanceof PDFDict)) return;
+    if (visitedDicts.has(resolved)) return;
+    visitedDicts.add(resolved);
 
     const sObj = resolved.get(PDFName.of("S"));
     if (!(sObj instanceof PDFName)) return;
@@ -109,10 +116,10 @@ function patchFigureAltTexts(
 
     if (kObj instanceof PDFArray) {
       for (let i = 0; i < kObj.size(); i++) {
-        visit(kObj.get(i));
+        visit(kObj.get(i), depth + 1);
       }
     } else if (kRaw instanceof PDFRef || kObj instanceof PDFDict) {
-      visit(kRaw);
+      visit(kRaw, depth + 1);
     }
 
     if (roleName === "Figure") {
@@ -130,10 +137,10 @@ function patchFigureAltTexts(
   const rootKObj = rootKRaw ? pdfDoc.context.lookup(rootKRaw) : undefined;
   if (rootKObj instanceof PDFArray) {
     for (let i = 0; i < rootKObj.size(); i++) {
-      visit(rootKObj.get(i));
+      visit(rootKObj.get(i), 0);
     }
   } else if (rootKRaw instanceof PDFRef || rootKObj instanceof PDFDict) {
-    visit(rootKRaw);
+    visit(rootKRaw, 0);
   }
 }
 
@@ -168,7 +175,9 @@ export async function applyQuickFix(
 
   const existingLangObj = pdfDoc.catalog.lookup(PDFName.of("Lang"));
   const existingLang =
-    existingLangObj instanceof PDFString ? existingLangObj.decodeText() : "";
+    existingLangObj instanceof PDFString || existingLangObj instanceof PDFHexString
+      ? existingLangObj.decodeText()
+      : "";
   const nextLang = payload.lang !== undefined ? payload.lang.trim() : existingLang;
 
   if (nextTitle.length > 0) {

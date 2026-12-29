@@ -14,10 +14,42 @@ const PDF_MAGIC = "%PDF-";
 const HEADER_SCAN_BYTES = 1024;
 const TRAILER_SCAN_BYTES = 16384;
 
-// Matches PDF text-showing operators with non-empty string/hex/array operands:
+// Matches PDF text-showing operators with string/hex/array operands:
 // (text) Tj | <hex> Tj | (text) ' | <hex> ' | x y (text) " | [...] TJ
 const TEXT_OPERATOR_REGEX =
-  /(?:\([^)]+\)|<[0-9A-Fa-f\s]+>)\s*(?:Tj|'|")|\[[^\]]*(?:\([^)]+\)|<[0-9A-Fa-f\s]+>)[^\]]*\]\s*TJ/;
+  /(?:\(([^)]*)\)|<([0-9A-Fa-f\s]+)>)\s*(?:Tj|'|")|\[([^\]]*(?:\([^)]*\)|<[0-9A-Fa-f\s]+>)[^\]]*)\]\s*TJ/g;
+
+function hasNonWhitespaceTextOperator(streamText: string): boolean {
+  TEXT_OPERATOR_REGEX.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = TEXT_OPERATOR_REGEX.exec(streamText)) !== null) {
+    const literal = match[1];
+    const hex = match[2];
+    const tjArray = match[3];
+    if (literal !== undefined && literal.trim().length > 0) return true;
+    if (hex !== undefined) {
+      const compact = hex.replace(/\s+/g, "");
+      for (let i = 0; i + 1 < compact.length; i += 2) {
+        const code = Number.parseInt(compact.slice(i, i + 2), 16);
+        if (code > 32) return true;
+      }
+    }
+    if (tjArray !== undefined) {
+      const parts = tjArray.matchAll(/\(([^)]*)\)|<([0-9A-Fa-f\s]+)>/g);
+      for (const p of parts) {
+        if (p[1] !== undefined && p[1].trim().length > 0) return true;
+        if (p[2] !== undefined) {
+          const compact = p[2].replace(/\s+/g, "");
+          for (let i = 0; i + 1 < compact.length; i += 2) {
+            const code = Number.parseInt(compact.slice(i, i + 2), 16);
+            if (code > 32) return true;
+          }
+        }
+      }
+    }
+  }
+  return false;
+}
 
 function decodeLatin1(bytes: Uint8Array): string {
   let out = "";
@@ -177,7 +209,7 @@ function inspectScannedPages(pdfDoc: PDFDocument): {
     const contents = page.node.Contents();
     if (contents) {
       const streamText = extractPageContentText(pdfDoc, contents);
-      if (TEXT_OPERATOR_REGEX.test(streamText)) {
+      if (hasNonWhitespaceTextOperator(streamText)) {
         hasExtractableText = true;
       }
     }

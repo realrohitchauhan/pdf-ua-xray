@@ -242,3 +242,28 @@ This log coordinates work between **Account 1 (`RC`)** and **Account 2 (`DR`)** 
 - **Known Gaps / Notes for Next Agent**:
   - `Q1` (adversarial PDF fixture matrix & browser QA) and `Q2` (final `README.md`) remain ready.
 - **Recommended Next Ticket**: `Q1`.
+
+### 2026-12-28 — `Q1` (`DR`) — Adversarial PDF Fixture Matrix & Browser UI Verification
+- **Branch / PR**: `dr/q1-next` -> PR #9 (`rebased onto main after C4 PR #6, U2 PR #12, U3 PR #7, and U4 PR #8`)
+- **Summary**:
+  - Added `tests/core/q1-adversarial-matrix.test.ts` (14 new tests) covering all rule families (`PDFUA-TAG-001/002`, `PDFUA-LANG-001/002`, `PDFUA-TITLE-001`, `PDFUA-XMP-001`, `PDFUA-HEAD-001`, `PDFUA-ALT-001`, `PDFUA-TBL-001/002/003`, `PDFUA-LIST-001`, `PDFUA-TABS-001`, `PDFUA-ORDER-001`, `PDFUA-FONT-001/002`, `WCAG-CONT-001`, `PDFUA-SEC-001`, `PDFUA-SCAN-001`, `PDFUA-PARSE-001`), FlateDecode streams, `PDFHexString` values, multi-column layout order, cyclic `/K` Quick-Fix safety, XSS escaping in HTML report exports, and a static zero-backend invariant guard over `src/`.
+  - Fixed 5 real bugs discovered during the QA sweep:
+    1. `src/core/auditor.ts`: guarded `pdfBBoxToNormalized` against zero/non-finite page dimensions (prevented `NaN`/`Infinity` bboxes on `[0,0,0,0]` MediaBox) and unescaped XML entities in XMP `<dc:title>`.
+    2. `src/core/fixer.ts`: added `WeakSet<PDFDict>` + `MAX_TREE_DEPTH = 256` cycle guard in `patchFigureAltTexts` and added `PDFHexString` decoding for existing catalog `/Lang`.
+    3. `src/core/classifier.ts`: added `hasNonWhitespaceTextOperator` so whitespace-only `(   ) Tj` / `<2020> Tj` ops do not falsely suppress `PDFUA-SCAN-001`.
+    4. `index.html`: added inline `data:image/svg+xml` teal favicon to eliminate the `/favicon.ico` 404 console error with zero external requests.
+    5. `src/core/samples.ts`: darkened `muted` in `buildCompliantSamplePdf()` (`rgb(0.31,0.36,0.43)` -> `rgb(0.2,0.25,0.33)`) so anti-aliased `8.5pt` text stays above WCAG 2.2 AA `4.5:1` after PDF.js canvas rendering (`Sample: Compliant PDF/UA-1` now remains `PDF/UA-1 Preflight Ready`, `Fail 0`, `Score 96%`, `Pass 12` post-contrast sampling).
+  - Verified headless browser UI against `vite preview` (`http://127.0.0.1:4173/`): zero console/page errors, zero external asset/CSS/CDN requests, direct 3-pane workbench with `#0F766E` teal accent, compliant/broken sample toggle, `TagTreePanel` `role="tree"`/`aria-expanded` selection, `Screen Reader` flow (24 items), `Quick-Fix` live re-audit (`Patched in memory`), `#issue-search-input` filtering, and `DE` <-> `EN` locale toggle.
+- **Files Changed**:
+  - `tests/core/q1-adversarial-matrix.test.ts` — 14 adversarial PDF, Quick-Fix, XSS, and zero-backend tests.
+  - `src/core/auditor.ts` — XMP XML entity unescaping and zero-size MediaBox bbox guard.
+  - `src/core/fixer.ts` — cyclic inline `/K` guard and `PDFHexString` `/Lang` decoding.
+  - `src/core/classifier.ts` — reject whitespace-only text operators in scanned PDF detection.
+  - `src/core/samples.ts` — darker `muted` text so compliant DEMO sample passes live WCAG canvas sampling.
+  - `index.html` — inline SVG favicon (eliminates 404 console error).
+  - `BOARD.md`, `HANDOFF.md` — marked `U4` Done (PR #8), set `Q1` In Review (PR #9), and logged Q1 session log.
+- **Verification**:
+  - `npm run verify` -> PASS (`tsc -b`, `eslint .`, `vitest run`: 10 files / 63 tests passed, `vite build`).
+- **Known Gaps / Notes for Next Agent**:
+  - Complete `Q2` final `README.md` & release readiness pass (syncing `README.md` with `C4`, `U2`–`U4`, and `Q1`).
+- **Recommended Next Ticket**: `Q2`.
