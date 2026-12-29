@@ -13,6 +13,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { sampleCanvasContrast, type CanvasTextItem } from "@/core/contrast";
 import type { UiStrings } from "@/core/i18n";
+import {
+  cleanupPdfPage,
+  createTransferableBufferCopy,
+  destroyPdfLoadingTask,
+} from "@/core/memory";
 import type { AuditIssue, AuditReport, TagNode } from "@/core/types";
 import { cn, ptToMm } from "@/lib/utils";
 
@@ -44,35 +49,73 @@ export function PdfCanvasPanel({
   onContrastSampled,
 }: PdfCanvasPanelProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const docSeqRef = useRef(0);
   const renderSeqRef = useRef(0);
+  const [loadedDoc, setLoadedDoc] = useState<{
+    bytes: Uint8Array;
+    doc: pdfjsLib.PDFDocumentProxy;
+  } | null>(null);
   const [zoom, setZoom] = useState(1.1);
   const [showReadingOrder, setShowReadingOrder] = useState(true);
   const [showFailBoxes, setShowFailBoxes] = useState(true);
   const [pageDims, setPageDims] = useState<{ wPt: number; hPt: number; pxW: number; pxH: number } | null>(null);
   const [renderError, setRenderError] = useState<string | null>(null);
 
+  // Effect 1: Parse PDF bytes once per document load (no redundant slice on zoom/page change).
   useEffect(() => {
-    if (!pdfBytes || !canvasRef.current) return;
+    if (!pdfBytes) {
+      setLoadedDoc(null);
+      return;
+    }
+
+    const seq = ++docSeqRef.current;
+    // Clone once so PDF.js worker transfer never detaches the app's master Uint8Array.
+    const loadingTask = pdfjsLib.getDocument({
+      data: createTransferableBufferCopy(pdfBytes),
+    });
+
+    const loadDoc = async () => {
+      try {
+        setRenderError(null);
+        const doc = await loadingTask.promise;
+        if (seq !== docSeqRef.current) return;
+        setLoadedDoc({ bytes: pdfBytes, doc });
+      } catch (err) {
+        if (seq !== docSeqRef.current) return;
+        setLoadedDoc(null);
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!msg.toLowerCase().includes("cancel") && !msg.toLowerCase().includes("destroyed")) {
+          setRenderError(msg);
+        }
+      }
+    };
+
+    void loadDoc();
+
+    return () => {
+      void destroyPdfLoadingTask(loadingTask);
+    };
+  }, [pdfBytes]);
+
+  // Effect 2: Render active page from cached PDFDocumentProxy and clean up page buffers.
+  useEffect(() => {
+    const activeDoc = loadedDoc && loadedDoc.bytes === pdfBytes ? loadedDoc.doc : null;
+    if (!activeDoc || !canvasRef.current) return;
 
     const seq = ++renderSeqRef.current;
-    let loadingTask: pdfjsLib.PDFDocumentLoadingTask | null = null;
     let renderTask: pdfjsLib.RenderTask | null = null;
+    let activePage: pdfjsLib.PDFPageProxy | null = null;
 
     const renderPage = async () => {
       try {
         setRenderError(null);
-        // Clone bytes so PDF.js worker transfer never detaches the app's master Uint8Array.
-        loadingTask = pdfjsLib.getDocument({ data: pdfBytes.slice() });
-        const pdfDoc = await loadingTask.promise;
+        const safePage = Math.max(1, Math.min(currentPage, activeDoc.numPages));
+        activePage = await activeDoc.getPage(safePage);
         if (seq !== renderSeqRef.current) return;
 
-        const safePage = Math.max(1, Math.min(currentPage, pdfDoc.numPages));
-        const page = await pdfDoc.getPage(safePage);
-        if (seq !== renderSeqRef.current) return;
-
-        const baseViewport = page.getViewport({ scale: 1 });
+        const baseViewport = activePage.getViewport({ scale: 1 });
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const viewport = page.getViewport({ scale: zoom * dpr });
+        const viewport = activePage.getViewport({ scale: zoom * dpr });
 
         const canvas = canvasRef.current;
         if (!canvas) return;
@@ -87,7 +130,7 @@ export function PdfCanvasPanel({
         canvas.style.width = `${cssWidth}px`;
         canvas.style.height = `${cssHeight}px`;
 
-        renderTask = page.render({
+        renderTask = activePage.render({
           canvasContext: ctx,
           viewport,
         });
@@ -102,7 +145,7 @@ export function PdfCanvasPanel({
         });
 
         // Sample actual rendered canvas pixels for WCAG 2.2 AA contrast.
-        const textContent = await page.getTextContent();
+        const textContent = await activePage.getTextContent();
         if (seq !== renderSeqRef.current) return;
 
         const items: CanvasTextItem[] = textContent.items
@@ -128,9 +171,11 @@ export function PdfCanvasPanel({
       } catch (err) {
         if (seq !== renderSeqRef.current) return;
         const msg = err instanceof Error ? err.message : String(err);
-        if (!msg.toLowerCase().includes("cancel")) {
+        if (!msg.toLowerCase().includes("cancel") && !msg.toLowerCase().includes("destroyed")) {
           setRenderError(msg);
         }
+      } finally {
+        cleanupPdfPage(activePage);
       }
     };
 
@@ -138,9 +183,9 @@ export function PdfCanvasPanel({
 
     return () => {
       renderTask?.cancel();
-      void loadingTask?.destroy();
+      cleanupPdfPage(activePage);
     };
-  }, [pdfBytes, currentPage, zoom, onContrastSampled]);
+  }, [loadedDoc, pdfBytes, currentPage, zoom, onContrastSampled]);
 
   const pageCount = report?.metadata.pageCount ?? 1;
   const readingOrderBoxes =

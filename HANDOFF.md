@@ -147,4 +147,28 @@ This log coordinates work between **Account 1 (`RC`)** and **Account 2 (`DR`)** 
   - `U3` can now consume `PDFUA-FONT-001`/`PDFUA-FONT-002` and `ContrastMeta.advisory` once `U1` and `C2` PRs are also merged.
 - **Recommended Next Ticket**: `C4` (Browser RAM `150 MB` guard & Web Worker) or `U2` (`InspectorPanel` state refactor).
 
+### 2026-12-28 — `C4` (`DR`) — Browser RAM Boundaries (`150 MB` Guard), Buffer Reuse & Web Worker
+- **Branch / PR**: `dr/c4-next` -> PR pending creation to `main`
+- **Summary**:
+  - Added `src/core/memory.ts` with `LARGE_FILE_WARNING_BYTES` (`50 MB`), `HARD_GUARD_FILE_BYTES` (`150 MB`), `assessPdfMemory()`, `createTransferableBufferCopy()`, `toStandaloneArrayBuffer()`, `cleanupPdfPage()`, and `destroyPdfLoadingTask()`.
+  - Added `src/core/workerProtocol.ts` (`PdfWorkerRequest` / `PdfWorkerResponse` / `executePdfWorkerRequest`), `src/core/pdfWorker.ts` (locally bundled Vite module worker `dist/assets/pdfWorker-*.js`), and `src/core/pdfWorkerClient.ts` (`createPdfWorkerClient`, `auditPdfInWorker`, `applyQuickFixInWorker`, `terminatePdfWorker`) with zero-copy `ArrayBuffer` transfers and clean main-thread fallback when `Worker` is unavailable or fails.
+  - Updated `src/ui/PdfCanvasPanel.tsx` to split document loading (`[pdfBytes]`) from page rendering (`[loadedDoc, pdfBytes, currentPage, zoom, onContrastSampled]`), eliminating redundant `pdfBytes.slice()` and re-parsing on zoom/page navigation while calling `cleanupPdfPage()` and `destroyPdfLoadingTask()` deterministically.
+  - Updated `src/App.tsx` and `src/core/i18n.ts` to run `auditPdfInWorker` / `applyQuickFixInWorker` and gate files `>150 MB` with an accessible inline `role="alertdialog"` confirmation banner before calling `file.arrayBuffer()`.
+  - Preserved all `U1` (`#0F766E`, mobile 375px layout, `Esc`/`Ctrl+K`, `role="tree"` ARIA), `C1`, `C2`, and `C3` behavior and the zero-backend invariant.
+  - Added 7 unit tests in `tests/core/c4-memory-worker.test.ts` covering RAM tiers, buffer copy/reuse, idempotent cleanup, worker audit/quick-fix roundtrips, `C1` malformed handling, main-thread fallback, request correlation, and worker termination.
+- **Files Changed**:
+  - `src/core/memory.ts` — RAM threshold classifier, buffer copy/reuse, and PDF.js cleanup helpers.
+  - `src/core/workerProtocol.ts` — pure worker message types and shared executor.
+  - `src/core/pdfWorker.ts` — Vite module Web Worker entrypoint.
+  - `src/core/pdfWorkerClient.ts` — lazy worker client with transferable buffers and fallback.
+  - `src/ui/PdfCanvasPanel.tsx` — cached `PDFDocumentProxy` across zoom/page changes and deterministic cleanup.
+  - `src/App.tsx`, `src/core/i18n.ts` — `>150 MB` hard-guard confirmation banner and worker integration.
+  - `tests/core/c4-memory-worker.test.ts` — 7 unit tests for `C4`.
+  - `BOARD.md`, `HANDOFF.md` — marked `C3` Done (PR #5) and logged `C4` handoff.
+- **Verification**:
+  - `npm run verify` -> PASS (`tsc -b`, `eslint .`, `vitest run`: 6 files / 30 tests passed, `vite build` emitting `dist/assets/pdfWorker-BShNPb0y.js`).
+- **Known Gaps / Notes for Next Agent**:
+  - `U2` (`InspectorPanel` `useEffect` refactor & synced 3-pane highlighting), `U3` (edge-case diagnostics UI & font/Unicode inspector), and `U4` (keyboard roving tabindex & live-region announcements) remain ready.
+- **Recommended Next Ticket**: `U2` or `U3`.
+
 

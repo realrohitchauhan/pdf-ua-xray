@@ -10,9 +10,13 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { auditPdfBytes, mergeContrastFindings } from "@/core/auditor";
-import { applyQuickFix } from "@/core/fixer";
+import { mergeContrastFindings } from "@/core/auditor";
 import { LOCALES, UI_STRINGS } from "@/core/i18n";
+import { assessPdfMemory } from "@/core/memory";
+import {
+  applyQuickFixInWorker,
+  auditPdfInWorker,
+} from "@/core/pdfWorkerClient";
 import { formatReportHtml, formatReportJson } from "@/core/reports";
 import { SAMPLE_PDFS } from "@/core/samples";
 import type {
@@ -27,9 +31,14 @@ import { InspectorPanel } from "@/ui/InspectorPanel";
 import { PdfCanvasPanel } from "@/ui/PdfCanvasPanel";
 import { TagTreePanel } from "@/ui/TagTreePanel";
 
-const LARGE_FILE_THRESHOLD = 50 * 1024 * 1024; // 50 MB
 const GITHUB_ISSUES_URL =
   "https://github.com/realrohitchauhan/pdf-ua-xray/issues";
+
+interface PendingLargeFile {
+  file: File;
+  byteLength: number;
+  estimatedPeakBytes: number;
+}
 
 function triggerDownload(content: BlobPart, filename: string, mime: string): void {
   const blob = new Blob([content], { type: mime });
@@ -60,12 +69,15 @@ export function App() {
   const [isPatching, setIsPatching] = useState(false);
   const [isPatched, setIsPatched] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [pendingLargeFile, setPendingLargeFile] = useState<PendingLargeFile | null>(
+    null,
+  );
 
   const loadPdfBytes = useCallback(
     async (bytes: Uint8Array, name: string, markPatched = false) => {
       setIsAuditing(true);
       try {
-        const result = await auditPdfBytes(bytes, name);
+        const result = await auditPdfInWorker(bytes, name);
         setPdfBytes(bytes);
         setFileName(name);
         setReport(result);
@@ -89,14 +101,39 @@ export function App() {
 
   const handleFileSelected = async (file: File | undefined) => {
     if (!file) return;
+    // Check RAM boundaries before reading the full file into memory.
+    const memory = assessPdfMemory(file.size);
+    if (memory.requiresConfirmation) {
+      setPendingLargeFile({
+        file,
+        byteLength: memory.byteLength,
+        estimatedPeakBytes: memory.estimatedPeakBytes,
+      });
+      return;
+    }
+    setPendingLargeFile(null);
     const buffer = await file.arrayBuffer();
     await loadPdfBytes(new Uint8Array(buffer), file.name, false);
     setActiveTab("issues");
   };
 
+  const handleConfirmLargeFile = useCallback(async () => {
+    if (!pendingLargeFile) return;
+    const { file } = pendingLargeFile;
+    setPendingLargeFile(null);
+    const buffer = await file.arrayBuffer();
+    await loadPdfBytes(new Uint8Array(buffer), file.name, false);
+    setActiveTab("issues");
+  }, [pendingLargeFile, loadPdfBytes]);
+
+  const handleCancelLargeFile = useCallback(() => {
+    setPendingLargeFile(null);
+  }, []);
+
   const handleLoadSample = async (sampleId: "compliant" | "broken-invoice") => {
     const sample = SAMPLE_PDFS.find((s) => s.id === sampleId);
     if (!sample) return;
+    setPendingLargeFile(null);
     const bytes = await sample.build();
     await loadPdfBytes(bytes, sample.fileName, false);
     setActiveTab("issues");
@@ -135,7 +172,7 @@ export function App() {
       if (!pdfBytes) return;
       setIsPatching(true);
       try {
-        const patched = await applyQuickFix(pdfBytes, payload);
+        const patched = await applyQuickFixInWorker(pdfBytes, payload);
         const patchedName = fileName.endsWith("-patched.pdf")
           ? fileName
           : fileName.replace(/\.pdf$/i, "") + "-patched.pdf";
@@ -167,7 +204,9 @@ export function App() {
     triggerDownload(formatReportHtml(report), outName, "text/html;charset=utf-8");
   };
 
-  const isLargeFile = Boolean(pdfBytes && pdfBytes.byteLength > LARGE_FILE_THRESHOLD);
+  const isLargeFile = Boolean(
+    pdfBytes && assessPdfMemory(pdfBytes.byteLength).exceedsWarning,
+  );
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -183,6 +222,7 @@ export function App() {
         setSelectedTagId(null);
         setSelectedIssueId(null);
         setIsDragging(false);
+        setPendingLargeFile(null);
       }
     };
 
@@ -331,6 +371,45 @@ export function App() {
           </div>
         </div>
       </header>
+
+      {/* High Memory Hard Guard Confirmation (>150 MB) */}
+      {pendingLargeFile && (
+        <div
+          role="alertdialog"
+          aria-labelledby="hard-guard-title"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-[#FCA5A5] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B] shrink-0"
+        >
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-[#DC2626]" />
+            <span id="hard-guard-title" className="font-semibold">
+              {strings.hardGuardTitle}:
+            </span>
+            <span>
+              <span className="font-mono">{pendingLargeFile.file.name}</span>{" "}
+              (<span className="font-mono tabular-nums">{formatBytes(pendingLargeFile.byteLength)}</span>,{" "}
+              est. peak{" "}
+              <span className="font-mono tabular-nums">{formatBytes(pendingLargeFile.estimatedPeakBytes)}</span>
+              ). {strings.hardGuardBody}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleCancelLargeFile}
+            >
+              {strings.hardGuardCancel}
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={() => void handleConfirmLargeFile()}
+            >
+              {strings.hardGuardConfirm}
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Large File Warning Banner (>50 MB) */}
       {isLargeFile && (
