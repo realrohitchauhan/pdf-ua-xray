@@ -169,6 +169,8 @@ function inspectEncryption(pdfDoc: PDFDocument): {
   return { isEncrypted: true, accessibilityExtractionAllowed };
 }
 
+const MAX_XOBJECT_DEPTH = 16;
+
 function inspectScannedPages(pdfDoc: PDFDocument): {
   isScannedImageOnly: boolean;
   hasExtractableText: boolean;
@@ -185,25 +187,42 @@ function inspectScannedPages(pdfDoc: PDFDocument): {
 
   let imageXObjectCount = 0;
   let hasExtractableText = false;
+  const visitedForms = new WeakSet<PDFRawStream>();
+
+  const inspectResources = (resources: PDFDict | undefined, depth: number): void => {
+    if (!resources || depth > MAX_XOBJECT_DEPTH) return;
+    const xObjects = resources.lookupMaybe(PDFName.of("XObject"), PDFDict);
+    if (!xObjects) return;
+
+    for (const [, ref] of xObjects.entries()) {
+      const obj = pdfDoc.context.lookup(ref);
+      if (!(obj instanceof PDFRawStream)) continue;
+
+      const subtype = obj.dict.get(PDFName.of("Subtype"));
+      const subtypeName =
+        subtype instanceof PDFName ? subtype.decodeText().replace(/^\//, "") : "";
+
+      if (subtypeName === "Image") {
+        imageXObjectCount++;
+      } else if (subtypeName === "Form") {
+        if (visitedForms.has(obj)) continue;
+        visitedForms.add(obj);
+
+        const formText = readStreamContentText(obj);
+        if (hasNonWhitespaceTextOperator(formText)) {
+          hasExtractableText = true;
+        }
+
+        const formResources = obj.dict.lookupMaybe(PDFName.of("Resources"), PDFDict);
+        inspectResources(formResources, depth + 1);
+      }
+    }
+  };
 
   for (const page of pages) {
     const resources = page.node.Resources();
     if (resources instanceof PDFDict) {
-      const xObjects = resources.lookupMaybe(PDFName.of("XObject"), PDFDict);
-      if (xObjects) {
-        for (const [, ref] of xObjects.entries()) {
-          const obj = pdfDoc.context.lookup(ref);
-          if (obj instanceof PDFRawStream) {
-            const subtype = obj.dict.get(PDFName.of("Subtype"));
-            if (
-              subtype instanceof PDFName &&
-              subtype.decodeText().replace(/^\//, "") === "Image"
-            ) {
-              imageXObjectCount++;
-            }
-          }
-        }
-      }
+      inspectResources(resources, 0);
     }
 
     const contents = page.node.Contents();
