@@ -128,7 +128,7 @@ function patchFigureAltTexts(
         objectNumber !== undefined ? altTexts[`obj:${objectNumber}`] : undefined;
       const candidate = (byObjNum ?? byNodeId ?? "").trim();
       if (candidate.length > 0) {
-        resolved.set(PDFName.of("Alt"), PDFString.of(candidate));
+        resolved.set(PDFName.of("Alt"), PDFHexString.fromText(candidate));
       }
     }
   };
@@ -202,7 +202,7 @@ export async function applyQuickFix(
   }
 
   if (nextLang.length > 0) {
-    pdfDoc.catalog.set(PDFName.of("Lang"), PDFString.of(nextLang));
+    pdfDoc.catalog.set(PDFName.of("Lang"), PDFHexString.fromText(nextLang));
   }
 
   const desiredPart =
