@@ -6,8 +6,10 @@ import {
   PDFHexString,
   PDFName,
   PDFObject,
+  PDFRawStream,
   PDFRef,
   PDFString,
+  decodePDFRawStream,
 } from "pdf-lib";
 import { precheckPdfBytes } from "./classifier";
 import type { QuickFixPayload } from "./types";
@@ -62,6 +64,119 @@ export function buildXmpPacket(opts: {
   </rdf:RDF>
 </x:xmpmeta>
 <?xpacket end="w"?>`;
+}
+
+function readExistingXmp(pdfDoc: PDFDocument): string | null {
+  const metadataRef = pdfDoc.catalog.get(PDFName.of("Metadata"));
+  const metadataObj = metadataRef ? pdfDoc.context.lookup(metadataRef) : undefined;
+  if (!(metadataObj instanceof PDFRawStream)) return null;
+  try {
+    const filter = metadataObj.dict.get(PDFName.of("Filter"));
+    const bytes = filter
+      ? decodePDFRawStream(metadataObj).decode()
+      : metadataObj.contents;
+    return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+  } catch {
+    return new TextDecoder("utf-8", { fatal: false }).decode(metadataObj.contents);
+  }
+}
+
+function ensureXmpNamespace(xmp: string, prefix: string, uri: string): string {
+  const nsRegex = new RegExp(`xmlns:${prefix}\\s*=`);
+  if (nsRegex.test(xmp)) return xmp;
+  if (/<rdf:Description\b/i.test(xmp)) {
+    return xmp.replace(
+      /<rdf:Description\b/i,
+      `<rdf:Description xmlns:${prefix}="${uri}"`,
+    );
+  }
+  return xmp.replace(/<rdf:RDF\b/i, `<rdf:RDF xmlns:${prefix}="${uri}"`);
+}
+
+function upsertXmpProperty(
+  xmp: string,
+  tagName: string,
+  innerXml: string,
+  scalarValue?: string,
+): string {
+  if (scalarValue !== undefined) {
+    const attrRegex = new RegExp(`(\\s${tagName}\\s*=\\s*)(["'])[^"']*\\2`);
+    if (attrRegex.test(xmp)) {
+      return xmp.replace(attrRegex, `$1$2${scalarValue}$2`);
+    }
+  }
+
+  const elemRegex = new RegExp(
+    `<${tagName}\\b[^>]*>[\\s\\S]*?<\\/${tagName}>`,
+  );
+  if (elemRegex.test(xmp)) {
+    return xmp.replace(elemRegex, `<${tagName}>${innerXml}</${tagName}>`);
+  }
+
+  const selfClosingRegex = new RegExp(`<${tagName}\\b[^>]*\\/>`);
+  if (selfClosingRegex.test(xmp)) {
+    return xmp.replace(selfClosingRegex, `<${tagName}>${innerXml}</${tagName}>`);
+  }
+
+  if (/<\/rdf:Description>/i.test(xmp)) {
+    return xmp.replace(
+      /<\/rdf:Description>/i,
+      `      <${tagName}>${innerXml}</${tagName}>\n    </rdf:Description>`,
+    );
+  }
+
+  return xmp.replace(
+    /<\/rdf:RDF>/i,
+    `    <rdf:Description rdf:about="">\n      <${tagName}>${innerXml}</${tagName}>\n    </rdf:Description>\n  </rdf:RDF>`,
+  );
+}
+
+/**
+ * Merges PDF/UA-1 XMP properties into an existing XMP packet when present,
+ * preserving unrelated namespaces and fields, or builds a fresh packet otherwise.
+ */
+export function mergeXmpPacket(
+  existingXmp: string | null,
+  opts: {
+    title: string;
+    lang: string;
+    pdfuaidPart: string;
+    producer?: string;
+  },
+): string {
+  if (!existingXmp || !/<rdf:RDF\b/i.test(existingXmp)) {
+    return buildXmpPacket(opts);
+  }
+
+  const safeTitle = escapeXml(opts.title);
+  const safeLang = escapeXml(opts.lang || "x-default");
+  const safePart = escapeXml(opts.pdfuaidPart);
+  const nowIso = new Date().toISOString();
+
+  let merged = existingXmp;
+  merged = ensureXmpNamespace(merged, "dc", "http://purl.org/dc/elements/1.1/");
+  merged = ensureXmpNamespace(merged, "xmp", "http://ns.adobe.com/xap/1.0/");
+  merged = ensureXmpNamespace(
+    merged,
+    "pdfuaid",
+    "http://www.aiim.org/pdfua/ns/id/",
+  );
+
+  merged = upsertXmpProperty(
+    merged,
+    "dc:title",
+    `\n        <rdf:Alt>\n          <rdf:li xml:lang="${safeLang}">${safeTitle}</rdf:li>\n        </rdf:Alt>\n      `,
+  );
+  merged = upsertXmpProperty(
+    merged,
+    "dc:language",
+    `\n        <rdf:Bag>\n          <rdf:li>${safeLang}</rdf:li>\n        </rdf:Bag>\n      `,
+  );
+  merged = upsertXmpProperty(merged, "xmp:ModifyDate", nowIso, nowIso);
+  merged = upsertXmpProperty(merged, "xmp:MetadataDate", nowIso, nowIso);
+  merged = upsertXmpProperty(merged, "pdfuaid:part", safePart, safePart);
+
+  return merged;
 }
 
 function attachUncompressedXmp(pdfDoc: PDFDocument, xmpXml: string): void {
@@ -208,7 +323,8 @@ export async function applyQuickFix(
   const desiredPart =
     payload.pdfuaidPart?.trim() || (payload.setPdfuaidPart1 ? "1" : "");
   if (desiredPart.length > 0) {
-    const xmp = buildXmpPacket({
+    const existingXmp = readExistingXmp(pdfDoc);
+    const xmp = mergeXmpPacket(existingXmp, {
       title: nextTitle || "Untitled Document",
       lang: nextLang || "en-US",
       pdfuaidPart: desiredPart,
