@@ -140,6 +140,8 @@ export interface AuditSummary {
   headingsCount: number;
   artifactsCount: number;
   contrastChecked: boolean;
+  contrastCheckedPages?: number[];
+  contrastUncheckedPages?: number[];
 }
 
 export interface FontAuditEntry {

@@ -223,6 +223,17 @@ export function formatReportHtml(report: AuditReport): string {
       <div>Title (/Title): <strong>${escapeHtml(metadata.title ?? "missing")}</strong></div>
       <div>DisplayDocTitle: <strong>${metadata.displayDocTitle ? "true" : "false / missing"}</strong></div>
       <div>XMP pdfuaid:part: <strong>${escapeHtml(metadata.pdfuaidPart ?? "missing")}</strong></div>
+      <div>Contrast Coverage: <strong>${
+        summary.contrastCheckedPages !== undefined
+          ? `${summary.contrastCheckedPages.length} / ${metadata.pageCount} page(s)${
+              summary.contrastUncheckedPages && summary.contrastUncheckedPages.length > 0
+                ? ` (unchecked: ${escapeHtml(summary.contrastUncheckedPages.join(", "))})`
+                : ""
+            }`
+          : summary.contrastChecked
+            ? "Checked"
+            : `0 / ${metadata.pageCount} page(s) (unchecked)`
+      }</strong></div>
     </div>
 
     <h2>Rule Evaluation (${issues.length})</h2>

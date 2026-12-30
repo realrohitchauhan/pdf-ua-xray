@@ -563,6 +563,8 @@ function computeSummary(
   headingsCount: number,
   artifactsCount: number,
   contrastChecked: boolean,
+  contrastCheckedPages?: number[],
+  contrastUncheckedPages?: number[],
 ): AuditReport["summary"] {
   const fail = issues.filter((i) => i.severity === "fail").length;
   const warn = issues.filter((i) => i.severity === "warn").length;
@@ -585,6 +587,8 @@ function computeSummary(
     headingsCount,
     artifactsCount,
     contrastChecked,
+    ...(contrastCheckedPages !== undefined ? { contrastCheckedPages } : {}),
+    ...(contrastUncheckedPages !== undefined ? { contrastUncheckedPages } : {}),
   };
 }
 
@@ -1615,6 +1619,11 @@ export async function auditPdfBytes(
 
   const screenReaderFlow = buildScreenReaderFlow(metadata, flatNodes);
 
+  const allPageNumbers = Array.from(
+    { length: metadata.pageCount },
+    (_, i) => i + 1,
+  );
+
   return {
     generatedAt: new Date().toISOString(),
     engineVersion: ENGINE_VERSION,
@@ -1627,6 +1636,8 @@ export async function auditPdfBytes(
       headingNodes.length,
       artifactNodes.length,
       false,
+      [],
+      allPageNumbers,
     ),
     tagTree: roots,
     flatReadingOrder,
@@ -1641,7 +1652,7 @@ export async function auditPdfBytes(
 
 /**
  * Merges client-side canvas WCAG 2.2 AA contrast findings into an existing AuditReport,
- * replacing any previous contrast findings for the given page.
+ * replacing any previous contrast findings for the given page and recording any unchecked pages.
  */
 export function mergeContrastFindings(
   report: AuditReport,
@@ -1649,7 +1660,13 @@ export function mergeContrastFindings(
   pageContrastIssues: AuditIssue[],
 ): AuditReport {
   const withoutPageContrast = report.issues.filter(
-    (issue) => !(issue.category === "contrast" && (issue.page === pageNumber || !issue.page)),
+    (issue) =>
+      !(
+        issue.category === "contrast" &&
+        (issue.page === pageNumber ||
+          !issue.page ||
+          issue.id === "contrast-unchecked-pages")
+      ),
   );
 
   const nextIssues = [...withoutPageContrast, ...pageContrastIssues];
@@ -1668,6 +1685,34 @@ export function mergeContrastFindings(
     });
   }
 
+  const checkedSet = new Set(report.summary.contrastCheckedPages ?? []);
+  if (pageNumber >= 1) {
+    checkedSet.add(pageNumber);
+  }
+  const checkedPages = Array.from(checkedSet).sort((a, b) => a - b);
+  const totalPages = report.metadata.pageCount;
+  const uncheckedPages: number[] = [];
+  for (let p = 1; p <= totalPages; p++) {
+    if (!checkedSet.has(p)) {
+      uncheckedPages.push(p);
+    }
+  }
+
+  if (uncheckedPages.length > 0) {
+    pushIssue(nextIssues, {
+      id: "contrast-unchecked-pages",
+      ruleId: "WCAG-CONT-001",
+      standard: "WCAG 2.2 AA",
+      clause: "WCAG 2.2 SC 1.4.3",
+      severity: "warn",
+      category: "contrast",
+      whatFailed: `Contrast was not checked on ${uncheckedPages.length} of ${totalPages} page(s) (unchecked: page(s) ${uncheckedPages.join(", ")})`,
+      expected: "All document pages rendered and sampled for WCAG 2.2 AA contrast",
+      fix: "Navigate through all pages in the canvas viewer before exporting the report",
+      page: uncheckedPages[0],
+    });
+  }
+
   return {
     ...report,
     issues: nextIssues,
@@ -1678,7 +1723,9 @@ export function mergeContrastFindings(
       report.summary.tablesTotal,
       report.summary.headingsCount,
       report.summary.artifactsCount,
-      true,
+      checkedPages.length > 0,
+      checkedPages,
+      uncheckedPages,
     ),
   };
 }

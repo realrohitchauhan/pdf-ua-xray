@@ -362,7 +362,10 @@ export function PdfCanvasPanel({
           {report?.summary.contrastChecked && (
             <span className="hidden xl:inline-flex items-center gap-1 rounded-[4px] border border-[#CBD5E1] bg-[#F8FAFC] px-2 py-1 font-mono text-[10px] text-[#334155]">
               <Contrast className="h-3 w-3 text-[#0F766E]" />
-              {strings.contrastComplete}
+              {report.summary.contrastUncheckedPages &&
+              report.summary.contrastUncheckedPages.length > 0
+                ? `${strings.contrastComplete} (${report.summary.contrastCheckedPages?.length ?? 0}/${report.metadata.pageCount} pp.)`
+                : strings.contrastComplete}
             </span>
           )}
         </div>
