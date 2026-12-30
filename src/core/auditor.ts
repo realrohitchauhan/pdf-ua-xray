@@ -210,6 +210,59 @@ function buildPageRefMap(pdfDoc: PDFDocument): {
 const MAX_ROLE_MAP_HOPS = 32;
 const MAX_TREE_DEPTH = 256;
 
+const STANDARD_STRUCTURE_TYPES = new Set<string>([
+  "Document",
+  "Part",
+  "Art",
+  "Sect",
+  "Div",
+  "BlockQuote",
+  "Caption",
+  "TOC",
+  "TOCI",
+  "Index",
+  "NonStruct",
+  "Private",
+  "P",
+  "H",
+  "H1",
+  "H2",
+  "H3",
+  "H4",
+  "H5",
+  "H6",
+  "L",
+  "LI",
+  "Lbl",
+  "LBody",
+  "Table",
+  "TR",
+  "TH",
+  "TD",
+  "THead",
+  "TBody",
+  "TFoot",
+  "Span",
+  "Quote",
+  "Note",
+  "Reference",
+  "BibEntry",
+  "Code",
+  "Link",
+  "Annot",
+  "Ruby",
+  "RB",
+  "RT",
+  "RP",
+  "Warichu",
+  "WT",
+  "WP",
+  "Figure",
+  "Formula",
+  "Form",
+  "Artifact",
+]);
+
 function extractTagTree(
   pdfDoc: PDFDocument,
   structRoot: PDFDict,
@@ -222,10 +275,12 @@ function extractTagTree(
   flatNodes: TagNode[];
   flatReadingOrder: TagNode[];
   thScopeMap: Map<string, string | null>;
+  unmappedRoleNodes: Array<{ node: TagNode; rawType: string }>;
 } {
   const flatNodes: TagNode[] = [];
   const flatReadingOrder: TagNode[] = [];
   const thScopeMap = new Map<string, string | null>();
+  const unmappedRoleNodes: Array<{ node: TagNode; rawType: string }> = [];
   const visitedRefs = new Set<string>();
   const visitedDicts = new WeakSet<PDFDict>();
   let nodeCounter = 0;
@@ -366,6 +421,9 @@ function extractTagTree(
     };
 
     flatNodes.push(node);
+    if (!isArtifact && !STANDARD_STRUCTURE_TYPES.has(sName) && !roleMap.has(sName)) {
+      unmappedRoleNodes.push({ node, rawType: sName });
+    }
     if (shouldNumber) {
       flatReadingOrder.push(node);
     }
@@ -386,7 +444,7 @@ function extractTagTree(
     if (child) roots.push(child);
   }
 
-  return { roots, flatNodes, flatReadingOrder, thScopeMap };
+  return { roots, flatNodes, flatReadingOrder, thScopeMap, unmappedRoleNodes };
 }
 
 function buildScreenReaderFlow(
@@ -791,13 +849,14 @@ export async function auditPdfBytes(
   const { refToPage, pageSizes, pageSizeList } = buildPageRefMap(pdfDoc);
   const mcidIndex = buildDocumentMcidIndex(pdfDoc, pageSizes);
   const roleMap = structRoot ? buildRoleMap(pdfDoc, structRoot) : new Map<string, string>();
-  const { roots, flatNodes, flatReadingOrder, thScopeMap } = structRoot
+  const { roots, flatNodes, flatReadingOrder, thScopeMap, unmappedRoleNodes } = structRoot
     ? extractTagTree(pdfDoc, structRoot, roleMap, refToPage, pageSizes, mcidIndex)
     : {
         roots: [],
         flatNodes: [],
         flatReadingOrder: [],
         thScopeMap: new Map<string, string | null>(),
+        unmappedRoleNodes: [],
       };
 
   const effectiveTitle = infoTitle || xmpTitle || null;
@@ -1529,6 +1588,29 @@ export async function auditPdfBytes(
         fix: "No action required",
       });
     }
+  }
+
+  // 15. Non-standard structure types without /RoleMap entry (PDFUA-ROLE-001)
+  if (unmappedRoleNodes.length > 0) {
+    unmappedRoleNodes.forEach(({ node, rawType }, idx) => {
+      const issueId = `rule-rolemap-${idx + 1}`;
+      markNodeIssue(node, issueId, "fail");
+      pushIssue(issues, {
+        id: issueId,
+        ruleId: "PDFUA-ROLE-001",
+        standard: "PDF/UA-1",
+        clause: "ISO 14289-1 §7.1",
+        severity: "fail",
+        category: "structure",
+        whatFailed: `Non-standard structure type <${rawType}> on page ${node.page} has no /RoleMap entry`,
+        expected: "Every non-standard structure type maps to a standard PDF structure type in /StructTreeRoot /RoleMap",
+        fix: `Add a /RoleMap entry mapping /${rawType} to a standard structure type (e.g. /P, /Span, or /Div)`,
+        page: node.page,
+        tagNodeId: node.id,
+        objectNumber: node.objectNumber,
+        bbox: node.bbox,
+      });
+    });
   }
 
   const screenReaderFlow = buildScreenReaderFlow(metadata, flatNodes);
