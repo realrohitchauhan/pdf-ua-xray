@@ -490,6 +490,7 @@ function buildScreenReaderFlow(
 function countDescendants(node: TagNode, targetType: string): number {
   let total = 0;
   for (const child of node.children) {
+    if (child.isArtifact || child.type === "Table") continue;
     if (child.type === targetType) total++;
     total += countDescendants(child, targetType);
   }
