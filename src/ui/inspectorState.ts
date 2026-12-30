@@ -1,4 +1,5 @@
 import type {
+  AuditCategory,
   AuditReport,
   PdfMetadataSummary,
   ScreenReaderItem,
@@ -41,6 +42,25 @@ export interface ScreenReaderDisplayState {
   playing: boolean;
 }
 
+const STRUCTURAL_CATEGORIES = new Set<AuditCategory>([
+  "structure",
+  "headings",
+  "tables",
+  "security",
+]);
+
+export function hasFailingStructuralChecks(
+  report: AuditReport | null,
+): boolean {
+  if (!report) return false;
+  return report.issues.some(
+    (issue) =>
+      issue.severity === "fail" &&
+      (STRUCTURAL_CATEGORIES.has(issue.category) ||
+        (!issue.fixable && issue.category !== "contrast")),
+  );
+}
+
 export function deriveQuickFixDefaults(
   report: AuditReport | null,
 ): QuickFixFormValues {
@@ -65,7 +85,7 @@ export function deriveQuickFixDefaults(
       report.metadata.fileName.replace(/\.pdf$/i, "").replace(/[-_]+/g, " "),
     displayDocTitle: report.metadata.displayDocTitle ?? true,
     lang: report.metadata.lang ?? "en-US",
-    setPdfuaid: true,
+    setPdfuaid: !hasFailingStructuralChecks(report),
     altInputs,
   };
 }
@@ -82,11 +102,15 @@ export function resolveQuickFixFormValues(
     return defaults;
   }
 
+  const structuralBlocked = hasFailingStructuralChecks(report);
+
   return {
     docTitle: activeDraft.docTitle ?? defaults.docTitle,
     displayDocTitle: activeDraft.displayDocTitle ?? defaults.displayDocTitle,
     lang: activeDraft.lang ?? defaults.lang,
-    setPdfuaid: activeDraft.setPdfuaid ?? defaults.setPdfuaid,
+    setPdfuaid: structuralBlocked
+      ? false
+      : (activeDraft.setPdfuaid ?? defaults.setPdfuaid),
     altInputs: {
       ...defaults.altInputs,
       ...activeDraft.altInputs,
