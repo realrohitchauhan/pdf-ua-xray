@@ -285,3 +285,17 @@ This log coordinates work between **Account 1 (`RC`)** and **Account 2 (`DR`)** 
 - **Known Gaps / Notes for Next Agent**:
   - All planned v1 tickets (`T0`, `C1`–`C4`, `U1`–`U4`, `Q1`–`Q2`) are verified and complete. Duplicate/superseded open PR `#11` (`rohit/c4-samples-worker`) remains open on GitHub for manual close if desired.
 - **Recommended Next Ticket**: Release complete.
+
+### 2026-12-30 — `PR #13` (`RC`) — Fix `/Alt` and `/Lang` PDFHexString Encoding
+- **Branch / PR**: `fix/1-alt-lang-encoding` -> PR `#13` (`merging`)
+- **Summary**:
+  - Encoded `/Alt` and `/Lang` with `PDFHexString.fromText` in `src/core/fixer.ts` so Unicode, parentheses, and backslashes round-trip losslessly.
+  - Added regression tests in `tests/core/fixer.test.ts`.
+- **Files Changed**:
+  - `src/core/fixer.ts` — use `PDFHexString.fromText` for `/Alt` and `/Lang`.
+  - `tests/core/fixer.test.ts` — round-trip encoding tests.
+  - `HANDOFF.md` — appended PR #13 entry.
+- **Verification**:
+  - `npm run verify` -> PASS (`tsc -b`, `eslint .`, `vitest run`: 11 files / 64 tests passed, `vite build`).
+  - Zero-backend invariant -> PASS.
+- **Recommended Next Ticket**: PR `#14`.
