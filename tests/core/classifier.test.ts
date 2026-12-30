@@ -155,4 +155,52 @@ describe("C1 Pre-Audit PDF Edge-Case Classifier", () => {
     expect(compliantReport.metadata.isMalformed).toBe(false);
     expect(compliantReport.metadata.quickFixSupported).toBe(true);
   });
+
+  it("recognizes extractable text inside Form XObjects and does not misclassify as scanned", async () => {
+    const pdfDoc = await PDFDocument.create();
+    const page = pdfDoc.addPage([400, 400]);
+
+    const imgStream = pdfDoc.context.stream(new Uint8Array([0, 128, 255]), {
+      Type: "XObject",
+      Subtype: "Image",
+      Width: 1,
+      Height: 1,
+      ColorSpace: PDFName.of("DeviceRGB"),
+      BitsPerComponent: 8,
+    });
+    const imgRef = pdfDoc.context.register(imgStream);
+
+    const formStream = pdfDoc.context.stream(
+      new TextEncoder().encode("BT /F1 12 Tf 40 300 Td (Hello from Form XObject) Tj ET"),
+      {
+        Type: "XObject",
+        Subtype: "Form",
+        BBox: pdfDoc.context.obj([0, 0, 400, 400]),
+      },
+    );
+    const formRef = pdfDoc.context.register(formStream);
+
+    page.node.set(
+      PDFName.of("Resources"),
+      pdfDoc.context.obj({
+        XObject: pdfDoc.context.obj({
+          Im1: imgRef,
+          Fm1: formRef,
+        }),
+      }),
+    );
+    const contentRef = pdfDoc.context.register(
+      pdfDoc.context.stream(new TextEncoder().encode("q 100 0 0 100 10 10 cm /Im1 Do Q /Fm1 Do")),
+    );
+    page.node.set(PDFName.of("Contents"), contentRef);
+
+    const bytes = await pdfDoc.save({ useObjectStreams: false });
+    const classification = await classifyPdfBytes(bytes);
+    expect(classification.kind).toBe("valid");
+    expect(classification.hasExtractableText).toBe(true);
+    expect(classification.isScannedImageOnly).toBe(false);
+
+    const report = await auditPdfBytes(bytes, "form-xobject-text.pdf");
+    expect(report.issues.some((i) => i.ruleId === "PDFUA-SCAN-001")).toBe(false);
+  });
 });
