@@ -31,6 +31,7 @@ import { cn } from "@/lib/utils";
 import { EdgeCaseBanner } from "@/ui/EdgeCaseBanner";
 import {
   advanceScreenReaderPlayback,
+  hasFailingStructuralChecks,
   patchQuickFixDraft,
   resolveQuickFixFormValues,
   resolveScreenReaderDisplay,
@@ -169,6 +170,7 @@ export function InspectorPanel({
 
   const edgeCaseDiagnostic = getEdgeCaseDiagnostic(report);
   const quickFixAllowed = isQuickFixSupported(report);
+  const structuralChecksFail = hasFailingStructuralChecks(report);
   const fontSummary = summarizeFontStatus(report);
 
   const handleSubmitQuickFix = async () => {
@@ -186,12 +188,13 @@ export function InspectorPanel({
       }
     }
 
+    const allowPdfuaid = setPdfuaid && !structuralChecksFail;
     await onApplyQuickFix({
       title: docTitle.trim() || undefined,
       displayDocTitle,
       lang: lang.trim() || undefined,
-      setPdfuaidPart1: setPdfuaid,
-      pdfuaidPart: setPdfuaid ? "1" : undefined,
+      setPdfuaidPart1: allowPdfuaid,
+      pdfuaidPart: allowPdfuaid ? "1" : undefined,
       altTexts: mappedAlts,
     });
   };
@@ -763,21 +766,36 @@ export function InspectorPanel({
                 </div>
               </div>
 
-              <label className="flex items-center gap-2 text-[11px] text-[#0F172A] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={setPdfuaid}
-                  onChange={(e) =>
-                    setQuickFixDraft((prev) =>
-                      patchQuickFixDraft(prev, report, {
-                        setPdfuaid: e.target.checked,
-                      }),
-                    )
-                  }
-                  className="h-3.5 w-3.5 accent-[#0F766E] rounded-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
-                />
-                <span>{strings.fieldPdfuaid}</span>
-              </label>
+              <div className="space-y-1">
+                <label
+                  className={cn(
+                    "flex items-center gap-2 text-[11px]",
+                    structuralChecksFail
+                      ? "text-[#64748B] cursor-not-allowed"
+                      : "text-[#0F172A] cursor-pointer",
+                  )}
+                >
+                  <input
+                    type="checkbox"
+                    checked={setPdfuaid}
+                    disabled={structuralChecksFail}
+                    onChange={(e) =>
+                      setQuickFixDraft((prev) =>
+                        patchQuickFixDraft(prev, report, {
+                          setPdfuaid: e.target.checked,
+                        }),
+                      )
+                    }
+                    className="h-3.5 w-3.5 accent-[#0F766E] rounded-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] disabled:cursor-not-allowed"
+                  />
+                  <span>{strings.fieldPdfuaid}</span>
+                </label>
+                {structuralChecksFail && (
+                  <p className="pl-5 text-[10px] text-[#92400E]">
+                    Disabled while structural checks fail (remediate tags, headings, tables, or fonts first).
+                  </p>
+                )}
+              </div>
             </div>
 
             <div className="space-y-2 rounded-[4px] border border-[#CBD5E1] bg-[#F8FAFC] p-3">
