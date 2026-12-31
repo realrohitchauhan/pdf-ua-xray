@@ -101,6 +101,14 @@ export function getEdgeCaseDiagnostic(
   return null;
 }
 
+/** Returns true when a report flags one or more embedded cryptographic digital signatures. */
+export function hasDigitalSignature(report: AuditReport | null): boolean {
+  return Boolean(
+    report?.metadata.hasDigitalSignature ||
+      report?.classification?.hasDigitalSignature,
+  );
+}
+
 /**
  * Returns false whenever a report represents a structurally unsupported PDF
  * (malformed, encrypted, scanned/image-only, or explicitly flagged quickFixSupported=false).

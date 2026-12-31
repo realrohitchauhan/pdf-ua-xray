@@ -596,6 +596,7 @@ function buildEdgeCaseReport(opts: {
     isEncrypted: opts.classification.isEncrypted,
     isScannedImageOnly: opts.classification.isScannedImageOnly,
     isMalformed: opts.classification.kind === "malformed",
+    hasDigitalSignature: Boolean(opts.classification.hasDigitalSignature),
     quickFixSupported: opts.classification.quickFixSupported,
   };
 
@@ -836,6 +837,7 @@ export async function auditPdfBytes(
     isEncrypted: false,
     isScannedImageOnly: classification.isScannedImageOnly,
     isMalformed: false,
+    hasDigitalSignature: Boolean(classification.hasDigitalSignature),
     quickFixSupported: classification.quickFixSupported,
   };
 

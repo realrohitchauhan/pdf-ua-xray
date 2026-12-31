@@ -513,5 +513,33 @@ describe("U2 TagTreePanel & InspectorPanel SSR markup verification", () => {
     expect(qfHtml).toContain(`data-qf-alt-tag="${figNodeId}"`);
     expect(qfHtml).toContain('value="DEMO broken corporate invoice"');
     expect(qfHtml).toContain('value="en-US"');
+    expect(qfHtml).not.toContain('data-testid="quickfix-signature-warning"');
+
+    const signedReport: AuditReport = {
+      ...brokenReport,
+      metadata: { ...brokenReport.metadata, hasDigitalSignature: true },
+      classification: brokenReport.classification
+        ? { ...brokenReport.classification, hasDigitalSignature: true }
+        : undefined,
+    };
+    const signedQfHtml = renderToStaticMarkup(
+      React.createElement(InspectorPanel, {
+        report: signedReport,
+        strings,
+        activeTab: "quick-fix",
+        onTabChange: () => {},
+        selectedTagId: figNodeId,
+        selectedIssueId: altIssue.id,
+        onSelectIssue: () => {},
+        onApplyQuickFix: async () => {},
+        onDownloadPatched: () => {},
+        isPatching: false,
+        isPatched: false,
+      }),
+    );
+    expect(signedQfHtml).toContain('data-testid="quickfix-signature-warning"');
+    expect(signedQfHtml).toContain('id="qf-sig-ack"');
+    expect(signedQfHtml).toContain(strings.sigWarningTitle);
+    expect(signedQfHtml).toMatch(/<button[^>]*disabled=""[^>]*>.*Apply &amp; Re-audit/s);
   });
 });

@@ -23,6 +23,7 @@ export interface PdfPreflightClassification {
   isScannedImageOnly: boolean;
   hasExtractableText: boolean;
   imageXObjectCount: number;
+  hasDigitalSignature?: boolean;
   quickFixSupported: boolean;
   reason?: string;
 }
@@ -124,6 +125,7 @@ export interface PdfMetadataSummary {
   isEncrypted?: boolean;
   isScannedImageOnly?: boolean;
   isMalformed?: boolean;
+  hasDigitalSignature?: boolean;
   quickFixSupported?: boolean;
 }
 

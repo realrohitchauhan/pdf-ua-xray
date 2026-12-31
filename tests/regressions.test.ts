@@ -60,4 +60,44 @@ describe("regressions", () => {
     page.drawImage(png, { x: 0, y: 0 });
     expect((await auditPdfBytes(await d.save())).metadata.isScannedImageOnly).toBe(false);
   });
+
+  it("ignores empty unsigned signature fields but flags signed AcroForm /Sig fields", async () => {
+    const emptyDoc = await make();
+    const emptySigField = emptyDoc.context.register(
+      emptyDoc.context.obj({ Type: "Annot", Subtype: "Widget", FT: "Sig", T: "Approval" }),
+    );
+    emptyDoc.catalog.set(
+      PDFName.of("AcroForm"),
+      emptyDoc.context.register(emptyDoc.context.obj({ Fields: [emptySigField] })),
+    );
+    const unsignedReport = await auditPdfBytes(await emptyDoc.save());
+    expect(unsignedReport.metadata.hasDigitalSignature).toBe(false);
+
+    const signedDoc = await make();
+    const sigValue = signedDoc.context.register(
+      signedDoc.context.obj({ Type: "Sig", SubFilter: "adbe.pkcs7.detached", ByteRange: [0, 10, 20, 30] }),
+    );
+    const signedField = signedDoc.context.register(
+      signedDoc.context.obj({ Type: "Annot", Subtype: "Widget", FT: "Sig", T: "Approval", V: sigValue }),
+    );
+    signedDoc.catalog.set(
+      PDFName.of("AcroForm"),
+      signedDoc.context.register(signedDoc.context.obj({ Fields: [signedField] })),
+    );
+    const signedReport = await auditPdfBytes(await signedDoc.save());
+    expect(signedReport.metadata.hasDigitalSignature).toBe(true);
+    expect(signedReport.classification?.hasDigitalSignature).toBe(true);
+  });
+
+  it("flags DocMDP signed /Perms dictionaries without looping on cyclic /Kids", async () => {
+    const d = await make();
+    const sigVal = d.context.register(d.context.obj({ Type: "Sig", ByteRange: [0, 1, 2, 3] }));
+    d.catalog.set(PDFName.of("Perms"), d.context.register(d.context.obj({ DocMDP: sigVal })));
+    const kidDict = d.context.obj({ T: "Nested" });
+    const kidRef = d.context.register(kidDict);
+    kidDict.set(PDFName.of("Kids"), d.context.obj([kidRef]));
+    d.catalog.set(PDFName.of("AcroForm"), d.context.register(d.context.obj({ Fields: [kidRef] })));
+    const report = await auditPdfBytes(await d.save());
+    expect(report.metadata.hasDigitalSignature).toBe(true);
+  });
 });
