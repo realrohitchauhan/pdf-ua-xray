@@ -169,6 +169,22 @@ function inspectEncryption(pdfDoc: PDFDocument): {
   return { isEncrypted: true, accessibilityExtractionAllowed };
 }
 
+/** Looks for text inside Form XObjects, including nested ones. */
+function formHasText(pdfDoc: PDFDocument, resources: unknown, seen: Set<PDFRawStream>): boolean {
+  if (!(resources instanceof PDFDict)) return false;
+  const xObjects = resources.lookupMaybe(PDFName.of("XObject"), PDFDict);
+  if (!xObjects) return false;
+  for (const [, ref] of xObjects.entries()) {
+    const obj = pdfDoc.context.lookup(ref);
+    if (!(obj instanceof PDFRawStream) || seen.has(obj) || seen.size > 500) continue;
+    seen.add(obj);
+    if (String(obj.dict.get(PDFName.of("Subtype"))) !== "/Form") continue;
+    if (hasNonWhitespaceTextOperator(readStreamContentText(obj))) return true;
+    if (formHasText(pdfDoc, pdfDoc.context.lookup(obj.dict.get(PDFName.of("Resources"))), seen)) return true;
+  }
+  return false;
+}
+
 function inspectScannedPages(pdfDoc: PDFDocument): {
   isScannedImageOnly: boolean;
   hasExtractableText: boolean;
@@ -205,6 +221,8 @@ function inspectScannedPages(pdfDoc: PDFDocument): {
         }
       }
     }
+
+    if (formHasText(pdfDoc, resources, new Set())) hasExtractableText = true;
 
     const contents = page.node.Contents();
     if (contents) {

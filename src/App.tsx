@@ -80,6 +80,7 @@ export function App() {
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedTagId, setSelectedTagId] = useState<string | null>(null);
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
+  const [mobilePane, setMobilePane] = useState<"tags" | "preview" | "issues">("preview");
   const [activeTab, setActiveTab] = useState("issues");
   const [isAuditing, setIsAuditing] = useState(false);
   const [isPatching, setIsPatching] = useState(false);
@@ -517,11 +518,28 @@ export function App() {
       )}
 
       {/* Main 3-Pane Preflight Workbench */}
+      {/* Small screens show one pane at a time */}
+      <div role="group" aria-label="View" className="grid grid-cols-3 border-b border-[#CBD5E1] bg-white lg:hidden">
+        {(["tags", "preview", "issues"] as const).map((pane) => (
+          <button
+            key={pane}
+            type="button"
+            aria-pressed={mobilePane === pane}
+            onClick={() => setMobilePane(pane)}
+            className={cn("min-h-11 text-xs font-semibold capitalize cursor-pointer border-b-2",
+              mobilePane === pane ? "border-[#0F766E] text-[#0F766E]" : "border-transparent text-[#475569]")}
+          >
+            {pane}
+          </button>
+        ))}
+      </div>
+
       <main
+        data-pane={mobilePane}
         id="workbench-main"
         tabIndex={-1}
         aria-busy={isAuditing || isPatching}
-        className="grid flex-1 min-h-0 grid-cols-1 lg:grid-cols-[270px_minmax(0,1fr)_370px] lg:overflow-hidden focus:outline-none"
+        className="workbench grid flex-1 min-h-0 grid-cols-1 lg:grid-cols-[270px_minmax(0,1fr)_370px] lg:overflow-hidden focus:outline-none"
       >
         <TagTreePanel
           report={report}

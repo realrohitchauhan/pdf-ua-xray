@@ -10,6 +10,8 @@ import {
   PDFString,
 } from "pdf-lib";
 import { precheckPdfBytes } from "./classifier";
+import { auditPdfBytes } from "./auditor";
+import { PDFRawStream, decodePDFRawStream } from "pdf-lib";
 import type { QuickFixPayload } from "./types";
 
 function escapeXml(value: string): string {
@@ -62,6 +64,30 @@ export function buildXmpPacket(opts: {
   </rdf:RDF>
 </x:xmpmeta>
 <?xpacket end="w"?>`;
+}
+
+/** Keeps existing XMP properties (author, PDF/A id, ...) and replaces only the ones we write. */
+function mergeXmp(existing: string, next: string): string {
+  const owned = ["dc:title", "dc:language", "pdf:Producer", "xmp:ModifyDate", "xmp:MetadataDate", "pdfuaid:part"];
+  let kept = existing;
+  for (const name of owned) {
+    kept = kept
+      .replace(new RegExp(`<${name}(\\s[^>]*)?/>`, "g"), "")
+      .replace(new RegExp(`<${name}(\\s[^>]*)?>[\\s\\S]*?</${name}>`, "g"), "")
+      .replace(new RegExp(`\\s${name}\\s*=\\s*("[^"]*"|'[^']*')`, "g"), "");
+  }
+  const ours = next.match(/<rdf:Description[\s\S]*<\/rdf:Description>/)?.[0];
+  if (!ours || !kept.includes("</rdf:RDF>")) return next;
+  return kept.replace("</rdf:RDF>", () => `${ours}\n</rdf:RDF>`);
+}
+
+function readExistingXmp(pdfDoc: PDFDocument): string {
+  const stream = pdfDoc.catalog.lookup(PDFName.of("Metadata"));
+  if (!(stream instanceof PDFRawStream)) return "";
+  const bytes = stream.dict.get(PDFName.of("Filter"))
+    ? decodePDFRawStream(stream).decode()
+    : stream.contents;
+  return new TextDecoder().decode(bytes);
 }
 
 function attachUncompressedXmp(pdfDoc: PDFDocument, xmpXml: string): void {
@@ -128,7 +154,7 @@ function patchFigureAltTexts(
         objectNumber !== undefined ? altTexts[`obj:${objectNumber}`] : undefined;
       const candidate = (byObjNum ?? byNodeId ?? "").trim();
       if (candidate.length > 0) {
-        resolved.set(PDFName.of("Alt"), PDFString.of(candidate));
+        resolved.set(PDFName.of("Alt"), PDFHexString.fromText(candidate));
       }
     }
   };
@@ -202,24 +228,41 @@ export async function applyQuickFix(
   }
 
   if (nextLang.length > 0) {
-    pdfDoc.catalog.set(PDFName.of("Lang"), PDFString.of(nextLang));
+    pdfDoc.catalog.set(PDFName.of("Lang"), PDFHexString.fromText(nextLang));
   }
 
   const desiredPart =
     payload.pdfuaidPart?.trim() || (payload.setPdfuaidPart1 ? "1" : "");
-  if (desiredPart.length > 0) {
-    const xmp = buildXmpPacket({
-      title: nextTitle || "Untitled Document",
-      lang: nextLang || "en-US",
-      pdfuaidPart: desiredPart,
-      producer: "PDF-UA X-Ray Client-Side Quick-Fix",
-    });
-    attachUncompressedXmp(pdfDoc, xmp);
-  }
-
   if (payload.altTexts && Object.keys(payload.altTexts).length > 0) {
     patchFigureAltTexts(pdfDoc, payload.altTexts);
   }
 
+  if (desiredPart.length === 0) {
+    return pdfDoc.save({ useObjectStreams: false });
+  }
+
+  const original = readExistingXmp(pdfDoc);
+  const writeXmp = (part: string) => {
+    const next = buildXmpPacket({
+      title: nextTitle || "Untitled Document",
+      lang: nextLang || "en-US",
+      pdfuaidPart: part,
+      producer: "PDF-UA X-Ray Client-Side Quick-Fix",
+    });
+    attachUncompressedXmp(pdfDoc, original ? mergeXmp(original, next) : next);
+  };
+
+  // Only claim PDF/UA when nothing else fails on the patched file.
+  writeXmp(desiredPart);
+  const bytes = await pdfDoc.save({ useObjectStreams: false });
+  const audit = await auditPdfBytes(bytes);
+  if (!audit.issues.some((i) => i.severity === "fail")) return bytes;
+
+  writeXmp("");
+  const metadata = pdfDoc.catalog.lookup(PDFName.of("Metadata"));
+  if (metadata instanceof PDFRawStream) {
+    const xml = new TextDecoder().decode(metadata.contents).replace(/\s*<pdfuaid:part><\/pdfuaid:part>/, "");
+    attachUncompressedXmp(pdfDoc, xml);
+  }
   return pdfDoc.save({ useObjectStreams: false });
 }

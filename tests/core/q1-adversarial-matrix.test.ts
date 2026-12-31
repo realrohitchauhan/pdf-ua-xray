@@ -795,7 +795,8 @@ describe("Q1 Adversarial PDF Fixture Matrix", () => {
     expect(after.metadata.title).toBe("Remediated Invoice & Summary");
     expect(after.metadata.displayDocTitle).toBe(true);
     expect(after.metadata.lang).toBe("en-US");
-    expect(after.metadata.pdfuaidPart).toBe("1");
+    // Sample still has other failures, so no PDF/UA claim is written.
+    expect(after.metadata.pdfuaidPart).toBeNull();
     expect(after.summary.figuresMissingAlt).toBe(0);
   });
 });
