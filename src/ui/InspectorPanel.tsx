@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   XCircle,
   AlertTriangle,
+  ShieldAlert,
   Volume2,
   ListChecks,
 } from "lucide-react";
@@ -16,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   getEdgeCaseDiagnostic,
+  hasDigitalSignature,
   isQuickFixSupported,
   summarizeFontStatus,
 } from "@/core/diagnostics";
@@ -78,6 +80,7 @@ export function InspectorPanel({
   const [filter, setFilter] = useState<"all" | AuditSeverity>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [quickFixDraft, setQuickFixDraft] = useState<QuickFixDraft | null>(null);
+  const [sigAckReportKey, setSigAckReportKey] = useState<string | null>(null);
   const [srState, setSrState] = useState<ScreenReaderPlaybackState | null>(null);
 
   const issueRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
@@ -169,10 +172,16 @@ export function InspectorPanel({
 
   const edgeCaseDiagnostic = getEdgeCaseDiagnostic(report);
   const quickFixAllowed = isQuickFixSupported(report);
+  const isSignedPdf = hasDigitalSignature(report);
+  const reportKey = report
+    ? `${report.generatedAt}:${report.metadata.fileName}:${report.metadata.fileSizeBytes}`
+    : null;
+  const sigAcknowledged = Boolean(reportKey && sigAckReportKey === reportKey);
+  const quickFixReady = quickFixAllowed && (!isSignedPdf || sigAcknowledged);
   const fontSummary = summarizeFontStatus(report);
 
   const handleSubmitQuickFix = async () => {
-    if (!quickFixAllowed) return;
+    if (!quickFixReady) return;
     const mappedAlts: Record<string, string> = {};
     if (report) {
       for (const fig of report.missingAltFigures) {
@@ -293,6 +302,34 @@ export function InspectorPanel({
               strings={strings}
               compact
             />
+          )}
+
+          {quickFixAllowed && isSignedPdf && (
+            <div
+              role="alert"
+              data-testid="quickfix-signature-warning"
+              className="rounded-[4px] border border-[#FCD34D] bg-[#FFFBEB] p-2.5 text-xs text-[#92400E] space-y-2"
+            >
+              <div className="flex items-start gap-2">
+                <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5 text-[#D97706]" aria-hidden="true" />
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="font-semibold text-[#0F172A]">{strings.sigWarningTitle}</p>
+                  <p className="text-[11px] leading-snug">{strings.sigWarningBody}</p>
+                </div>
+              </div>
+              <label className="flex items-start gap-2 text-[11px] font-medium text-[#0F172A] cursor-pointer pl-6">
+                <input
+                  id="qf-sig-ack"
+                  type="checkbox"
+                  checked={sigAcknowledged}
+                  onChange={(e) =>
+                    setSigAckReportKey(e.target.checked && reportKey ? reportKey : null)
+                  }
+                  className="mt-0.5 h-3.5 w-3.5 accent-[#D97706] rounded-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                />
+                <span>{strings.sigAcknowledge}</span>
+              </label>
+            </div>
           )}
 
           <div className="space-y-2">
@@ -675,6 +712,34 @@ export function InspectorPanel({
             />
           )}
 
+          {quickFixAllowed && isSignedPdf && (
+            <div
+              role="alert"
+              data-testid="quickfix-signature-warning"
+              className="rounded-[4px] border border-[#FCD34D] bg-[#FFFBEB] p-2.5 text-xs text-[#92400E] space-y-2"
+            >
+              <div className="flex items-start gap-2">
+                <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5 text-[#D97706]" aria-hidden="true" />
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="font-semibold text-[#0F172A]">{strings.sigWarningTitle}</p>
+                  <p className="text-[11px] leading-snug">{strings.sigWarningBody}</p>
+                </div>
+              </div>
+              <label className="flex items-start gap-2 text-[11px] font-medium text-[#0F172A] cursor-pointer pl-6">
+                <input
+                  id="qf-sig-ack"
+                  type="checkbox"
+                  checked={sigAcknowledged}
+                  onChange={(e) =>
+                    setSigAckReportKey(e.target.checked && reportKey ? reportKey : null)
+                  }
+                  className="mt-0.5 h-3.5 w-3.5 accent-[#D97706] rounded-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                />
+                <span>{strings.sigAcknowledge}</span>
+              </label>
+            </div>
+          )}
+
           <fieldset
             disabled={!quickFixAllowed || isPatching}
             className="space-y-3 disabled:opacity-60"
@@ -841,7 +906,7 @@ export function InspectorPanel({
               variant="default"
               aria-busy={isPatching}
               onClick={() => void handleSubmitQuickFix()}
-              disabled={!quickFixAllowed || isPatching}
+              disabled={!quickFixReady || isPatching}
             >
               <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
               {isPatching ? "Patching..." : strings.btnApplyReaudit}
@@ -849,7 +914,7 @@ export function InspectorPanel({
             <Button
               variant="secondary"
               onClick={onDownloadPatched}
-              disabled={!quickFixAllowed}
+              disabled={!quickFixReady}
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               {strings.btnDownloadPatched}

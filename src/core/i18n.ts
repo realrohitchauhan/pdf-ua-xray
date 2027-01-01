@@ -92,6 +92,9 @@ export interface UiStrings {
   footerLabel: string;
   inspectorTabsLabel: string;
   filterSeverityLabel: string;
+  sigWarningTitle: string;
+  sigWarningBody: string;
+  sigAcknowledge: string;
 }
 
 const EN: UiStrings = {
@@ -192,6 +195,10 @@ const EN: UiStrings = {
   footerLabel: "Workbench status",
   inspectorTabsLabel: "Inspector views",
   filterSeverityLabel: "Filter by severity",
+  sigWarningTitle: "Digital signature detected",
+  sigWarningBody:
+    "Re-saving this PDF in the browser rewrites the file structure and invalidates existing digital signatures. Remediate accessibility before signing whenever possible.",
+  sigAcknowledge: "I understand saving a patched copy will break existing signatures",
 };
 
 const DE: UiStrings = {
@@ -275,6 +282,10 @@ const DE: UiStrings = {
   footerLabel: "Arbeitsbereich-Status",
   inspectorTabsLabel: "Inspektor-Ansichten",
   filterSeverityLabel: "Nach Schweregrad filtern",
+  sigWarningTitle: "Digitale Signatur erkannt",
+  sigWarningBody:
+    "Das erneute Speichern im Browser schreibt die Dateistruktur neu und macht bestehende digitale Signaturen ungültig.",
+  sigAcknowledge: "Mir ist bewusst, dass gespeicherte Kopien bestehende Signaturen ungültig machen",
 };
 
 const FR: UiStrings = {
@@ -358,6 +369,10 @@ const FR: UiStrings = {
   footerLabel: "État de l’espace de travail",
   inspectorTabsLabel: "Vues d’inspection",
   filterSeverityLabel: "Filtrer par sévérité",
+  sigWarningTitle: "Signature numérique détectée",
+  sigWarningBody:
+    "Réenregistrer ce PDF dans le navigateur réécrit la structure du fichier et invalide les signatures numériques existantes.",
+  sigAcknowledge: "Je comprends que l’export annulera les signatures existantes",
 };
 
 const ES: UiStrings = {
@@ -441,6 +456,10 @@ const ES: UiStrings = {
   footerLabel: "Estado del espacio de trabajo",
   inspectorTabsLabel: "Vistas de inspección",
   filterSeverityLabel: "Filtrar por severidad",
+  sigWarningTitle: "Firma digital detectada",
+  sigWarningBody:
+    "Volver a guardar este PDF en el navegador reescribe la estructura del archivo e invalida las firmas digitales existentes.",
+  sigAcknowledge: "Entiendo que guardar una copia romperá las firmas existentes",
 };
 
 export const UI_STRINGS: Record<Locale, UiStrings> = {

@@ -115,7 +115,8 @@ describe("PDF-UA X-Ray Audit Engine", () => {
     expect(after.metadata.title).toBe("Northwind Invoice INV-2026-0419");
     expect(after.metadata.displayDocTitle).toBe(true);
     expect(after.metadata.lang).toBe("de-DE");
-    expect(after.metadata.pdfuaidPart).toBe("1");
+    // Sample still has other failures, so no PDF/UA claim is written.
+    expect(after.metadata.pdfuaidPart).toBeNull();
     expect(after.summary.figuresMissingAlt).toBe(0);
 
     const remainingFails = new Set(
@@ -123,7 +124,7 @@ describe("PDF-UA X-Ray Audit Engine", () => {
     );
     expect(remainingFails.has("PDFUA-LANG-001")).toBe(false);
     expect(remainingFails.has("PDFUA-TITLE-001")).toBe(false);
-    expect(remainingFails.has("PDFUA-XMP-001")).toBe(false);
+    expect(remainingFails.has("PDFUA-XMP-001")).toBe(true);
     expect(remainingFails.has("PDFUA-ALT-001")).toBe(false);
 
     // Structural issues that require source re-export still remain accurately reported.

@@ -83,3 +83,12 @@ body {
   border: 1px solid #CBD5E1;
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
 }
+
+/* One pane at a time below the desktop breakpoint. */
+@media (max-width: 1023px) {
+  .workbench > * { display: none; min-width: 0; }
+  .workbench[data-pane="tags"] > :nth-child(1),
+  .workbench[data-pane="preview"] > :nth-child(2),
+  .workbench[data-pane="issues"] > :nth-child(3) { display: flex; }
+  button { min-height: 24px; min-width: 24px; }
+}

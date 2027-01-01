@@ -4,6 +4,7 @@ import {
   PDFDocument,
   PDFName,
   PDFNumber,
+  PDFObject,
   PDFRawStream,
   PDFRef,
   decodePDFRawStream,
@@ -169,6 +170,22 @@ function inspectEncryption(pdfDoc: PDFDocument): {
   return { isEncrypted: true, accessibilityExtractionAllowed };
 }
 
+/** Looks for text inside Form XObjects, including nested ones. */
+function formHasText(pdfDoc: PDFDocument, resources: unknown, seen: Set<PDFRawStream>): boolean {
+  if (!(resources instanceof PDFDict)) return false;
+  const xObjects = resources.lookupMaybe(PDFName.of("XObject"), PDFDict);
+  if (!xObjects) return false;
+  for (const [, ref] of xObjects.entries()) {
+    const obj = pdfDoc.context.lookup(ref);
+    if (!(obj instanceof PDFRawStream) || seen.has(obj) || seen.size > 500) continue;
+    seen.add(obj);
+    if (String(obj.dict.get(PDFName.of("Subtype"))) !== "/Form") continue;
+    if (hasNonWhitespaceTextOperator(readStreamContentText(obj))) return true;
+    if (formHasText(pdfDoc, pdfDoc.context.lookup(obj.dict.get(PDFName.of("Resources"))), seen)) return true;
+  }
+  return false;
+}
+
 function inspectScannedPages(pdfDoc: PDFDocument): {
   isScannedImageOnly: boolean;
   hasExtractableText: boolean;
@@ -206,6 +223,8 @@ function inspectScannedPages(pdfDoc: PDFDocument): {
       }
     }
 
+    if (formHasText(pdfDoc, resources, new Set())) hasExtractableText = true;
+
     const contents = page.node.Contents();
     if (contents) {
       const streamText = extractPageContentText(pdfDoc, contents);
@@ -221,6 +240,89 @@ function inspectScannedPages(pdfDoc: PDFDocument): {
     hasExtractableText,
     imageXObjectCount,
   };
+}
+
+const MAX_SIG_WALK_DEPTH = 32;
+
+function isSignatureValueDict(dict: PDFDict): boolean {
+  const typeVal = dict.get(PDFName.of("Type"));
+  if (
+    typeVal instanceof PDFName &&
+    typeVal.decodeText().replace(/^\//, "") === "Sig"
+  ) {
+    return true;
+  }
+  return Boolean(dict.get(PDFName.of("ByteRange")));
+}
+
+/**
+ * Detects embedded cryptographic digital signatures in AcroForm /Sig fields,
+ * page /Annots widgets, or catalog /Perms dictionaries without failing on empty signature boxes.
+ */
+export function inspectDigitalSignatures(pdfDoc: PDFDocument): boolean {
+  const visited = new WeakSet<PDFDict>();
+
+  const checkEntry = (raw: PDFObject | undefined, depth: number): boolean => {
+    if (depth > MAX_SIG_WALK_DEPTH) return false;
+    const obj = raw ? pdfDoc.context.lookup(raw) : undefined;
+    if (!(obj instanceof PDFDict) || visited.has(obj)) return false;
+    visited.add(obj);
+
+    if (isSignatureValueDict(obj)) return true;
+
+    const ft = obj.get(PDFName.of("FT"));
+    if (ft instanceof PDFName && ft.decodeText().replace(/^\//, "") === "Sig") {
+      const valRaw = obj.get(PDFName.of("V"));
+      const valObj = valRaw ? pdfDoc.context.lookup(valRaw) : undefined;
+      if (
+        valObj instanceof PDFDict &&
+        (isSignatureValueDict(valObj) ||
+          Boolean(valObj.get(PDFName.of("Contents"))) ||
+          Boolean(valObj.get(PDFName.of("SubFilter"))))
+      ) {
+        return true;
+      }
+    }
+
+    const kids = obj.lookupMaybe(PDFName.of("Kids"), PDFArray);
+    if (kids) {
+      for (let i = 0; i < kids.size(); i++) {
+        if (checkEntry(kids.get(i), depth + 1)) return true;
+      }
+    }
+    return false;
+  };
+
+  const perms = pdfDoc.catalog.lookupMaybe(PDFName.of("Perms"), PDFDict);
+  if (perms) {
+    for (const [, ref] of perms.entries()) {
+      const resolved = pdfDoc.context.lookup(ref);
+      if (resolved instanceof PDFDict && isSignatureValueDict(resolved)) {
+        return true;
+      }
+    }
+  }
+
+  const acroForm = pdfDoc.catalog.lookupMaybe(PDFName.of("AcroForm"), PDFDict);
+  if (acroForm) {
+    const fields = acroForm.lookupMaybe(PDFName.of("Fields"), PDFArray);
+    if (fields) {
+      for (let i = 0; i < fields.size(); i++) {
+        if (checkEntry(fields.get(i), 0)) return true;
+      }
+    }
+  }
+
+  for (const page of pdfDoc.getPages()) {
+    const annots = page.node.Annots();
+    if (annots instanceof PDFArray) {
+      for (let i = 0; i < annots.size(); i++) {
+        if (checkEntry(annots.get(i), 0)) return true;
+      }
+    }
+  }
+
+  return false;
 }
 
 /**
@@ -240,6 +342,7 @@ export function classifyLoadedPdf(
       isScannedImageOnly: false,
       hasExtractableText: false,
       imageXObjectCount: 0,
+      hasDigitalSignature: false,
       quickFixSupported: false,
       reason:
         enc.accessibilityExtractionAllowed === false
@@ -249,8 +352,10 @@ export function classifyLoadedPdf(
   }
 
   let scan: ReturnType<typeof inspectScannedPages>;
+  let hasDigitalSignature: boolean;
   try {
     scan = inspectScannedPages(pdfDoc);
+    hasDigitalSignature = inspectDigitalSignatures(pdfDoc);
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     return {
@@ -261,6 +366,7 @@ export function classifyLoadedPdf(
       isScannedImageOnly: false,
       hasExtractableText: false,
       imageXObjectCount: 0,
+      hasDigitalSignature: false,
       quickFixSupported: false,
       reason: `Corrupted or incomplete PDF catalog/page tree (${detail}).`,
     };
@@ -275,6 +381,7 @@ export function classifyLoadedPdf(
       isScannedImageOnly: true,
       hasExtractableText: false,
       imageXObjectCount: scan.imageXObjectCount,
+      hasDigitalSignature,
       quickFixSupported: false,
       reason: `Detected ${scan.imageXObjectCount} raster /Image XObject(s) and zero extractable text operators.`,
     };
@@ -288,6 +395,7 @@ export function classifyLoadedPdf(
     isScannedImageOnly: false,
     hasExtractableText: scan.hasExtractableText,
     imageXObjectCount: scan.imageXObjectCount,
+    hasDigitalSignature,
     quickFixSupported: true,
   };
 }

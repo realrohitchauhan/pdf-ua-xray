@@ -71,6 +71,23 @@ export function PdfCanvasPanel({
     doc: pdfjsLib.PDFDocumentProxy;
   } | null>(null);
   const [zoom, setZoom] = useState(1.1);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  // On narrow screens, shrink the page to the available width. Zoom still works afterwards.
+  useEffect(() => {
+    const box = scrollRef.current;
+    if (!box || typeof ResizeObserver === "undefined") return;
+    let lastWidth = 0;
+    const observer = new ResizeObserver(() => {
+      const width = box.clientWidth;
+      if (width === 0 || width === lastWidth) return;
+      lastWidth = width;
+      const pageWidth = pageWidthRef.current;
+      if (window.innerWidth < 1024 && pageWidth) setZoom(Math.min(1.1, (width - 24) / pageWidth));
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [pdfBytes]);
+  const pageWidthRef = useRef(595);
   const [showReadingOrder, setShowReadingOrder] = useState(true);
   const [showFailBoxes, setShowFailBoxes] = useState(true);
   const [pageDims, setPageDims] = useState<PageDimensionsState | null>(null);
@@ -171,6 +188,7 @@ export function PdfCanvasPanel({
         await renderTask.promise;
         if (seq !== renderSeqRef.current) return;
 
+        pageWidthRef.current = baseViewport.width;
         setPageDims({
           bytes: pdfBytes,
           page: safePage,
@@ -209,8 +227,19 @@ export function PdfCanvasPanel({
             fontName: item.fontName,
           }));
 
+        // Sample a fixed-scale render so results do not change with zoom or screen size.
+        const sampleViewport = activePage.getViewport({ scale: 1.1 });
+        const sampleCanvas = document.createElement("canvas");
+        sampleCanvas.width = Math.round(sampleViewport.width);
+        sampleCanvas.height = Math.round(sampleViewport.height);
+        const sampleCtx = sampleCanvas.getContext("2d", { willReadFrequently: true });
+        if (!sampleCtx) return;
+        renderTask = activePage.render({ canvasContext: sampleCtx, viewport: sampleViewport });
+        await renderTask.promise;
+        if (seq !== renderSeqRef.current) return;
+
         const contrastIssues = sampleCanvasContrast(
-          canvas,
+          sampleCanvas,
           items,
           baseViewport.width,
           baseViewport.height,
@@ -369,7 +398,7 @@ export function PdfCanvasPanel({
       </div>
 
       {/* Proofing Sheet Viewport */}
-      <div className="flex-1 overflow-auto p-6 flex flex-col items-center">
+      <div ref={scrollRef} className="flex-1 overflow-auto p-3 lg:p-6 flex flex-col items-center">
         {activePageDims && (
           <div
             className="mb-1.5 flex items-center justify-between font-mono text-[10px] text-[#64748B] tabular-nums"

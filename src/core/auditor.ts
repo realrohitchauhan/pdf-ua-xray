@@ -496,6 +496,23 @@ function countDescendants(node: TagNode, targetType: string): number {
   return total;
 }
 
+/** Counts descendants of a table without entering nested tables. */
+function countInTable(node: TagNode, targetType: string): number {
+  let total = 0;
+  for (const child of node.children) {
+    if (child.type === "Table") continue;
+    if (child.type === targetType) total++;
+    total += countInTable(child, targetType);
+  }
+  return total;
+}
+
+const STANDARD_STRUCTURE_TYPES = new Set(
+  ("Document Part Art Sect Div BlockQuote Caption TOC TOCI Index NonStruct Private P H H1 H2 H3 H4 H5 H6 " +
+    "L LI Lbl LBody Table TR TH TD THead TBody TFoot Span Quote Note Reference BibEntry Code Link Annot " +
+    "Ruby RB RT RP Warichu WT WP Figure Formula Form Artifact").split(" "),
+);
+
 function computeSummary(
   issues: AuditIssue[],
   figuresTotal: number,
@@ -579,6 +596,7 @@ function buildEdgeCaseReport(opts: {
     isEncrypted: opts.classification.isEncrypted,
     isScannedImageOnly: opts.classification.isScannedImageOnly,
     isMalformed: opts.classification.kind === "malformed",
+    hasDigitalSignature: Boolean(opts.classification.hasDigitalSignature),
     quickFixSupported: opts.classification.quickFixSupported,
   };
 
@@ -819,6 +837,7 @@ export async function auditPdfBytes(
     isEncrypted: false,
     isScannedImageOnly: classification.isScannedImageOnly,
     isMalformed: false,
+    hasDigitalSignature: Boolean(classification.hasDigitalSignature),
     quickFixSupported: classification.quickFixSupported,
   };
 
@@ -957,7 +976,7 @@ export async function auditPdfBytes(
         ? "Catalog is missing an XMP /Metadata stream with pdfuaid:part"
         : `XMP metadata lacks pdfuaid:part="1" (found: ${pdfuaidPart ?? "none"})`,
       expected: "Uncompressed XMP metadata stream declaring pdfuaid:part = 1",
-      fix: "Use Quick-Fix to embed the XMP pdfuaid:part = 1 declaration",
+      fix: "Fix the other failures first; Quick-Fix adds pdfuaid:part = 1 only when nothing else fails",
       fixable: true,
     });
   } else {
@@ -1109,11 +1128,27 @@ export async function auditPdfBytes(
     }
   });
 
+  // Non-standard structure types must be mapped to a standard one through /RoleMap.
+  const unmapped = [...new Set(flatNodes.filter((n) => !n.isArtifact && !STANDARD_STRUCTURE_TYPES.has(n.type)).map((n) => n.type))];
+  unmapped.forEach((type, idx) => {
+    pushIssue(issues, {
+      id: `rule-role-${idx + 1}`,
+      ruleId: "PDFUA-TAG-003",
+      standard: "PDF/UA-1",
+      clause: "ISO 14289-1 §7.1",
+      severity: "fail",
+      category: "structure",
+      whatFailed: `Non-standard structure type /${type} has no mapping in /RoleMap`,
+      expected: "Custom structure types are role-mapped to standard types",
+      fix: "Add a /RoleMap entry in the authoring tool",
+    });
+  });
+
   // 7. Table structure (/Table, /TR, /TH)
   const tableNodes = flatNodes.filter((n) => !n.isArtifact && n.type === "Table");
   tableNodes.forEach((tbl, idx) => {
-    const trCount = countDescendants(tbl, "TR");
-    const thCount = countDescendants(tbl, "TH");
+    const trCount = countInTable(tbl, "TR");
+    const thCount = countInTable(tbl, "TH");
 
     if (trCount === 0) {
       const issueId = `rule-tbl-tr-${idx + 1}`;
